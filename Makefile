@@ -6,7 +6,7 @@ SIM_BIN := build/avr_sim
 FQBN    ?= arduino:avr:uno
 PORT    ?= /dev/ttyACM0
 
-# Server-only AVR Tiny configuration (~150 B static RAM, 72 B encode stack)
+# Server-only AVR Tiny configuration (208 B endpoint static RAM, 72 B encode stack)
 TINY_FLAGS := -DSRR_TINY_SERVER_ONLY \
               -DSRR_TINY_MAX_PAYLOAD=16 \
               -DSRR_TINY_MAX_SERVICES=1 \

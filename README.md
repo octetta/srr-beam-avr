@@ -22,8 +22,8 @@ Instead of inventing an ad-hoc ASCII serial parser or shipping heavy RPC framewo
 
 | Profile | Static RAM | Encode Stack | Flash (`srr_wire + srr_tiny`) |
 |---|---|---|---|
-| Default (`32B` payload, `4` services, client+server) | `~335 B` | `~72 B` (`__AVR__`) | `~4.0 KB` |
-| Trimmed (`-DSRR_TINY_SERVER_ONLY -DSRR_TINY_MAX_PAYLOAD=16 -DSRR_TINY_MAX_SERVICES=1`) | `~150 B` | `~72 B` | `~2.8 KB` |
+| Default (`32B` payload, `4` services, client+server) | `335 B` | `72 B` (`__AVR__`) | `~4.0 KB` |
+| Trimmed (`-DSRR_TINY_SERVER_ONLY -DSRR_TINY_MAX_PAYLOAD=16 -DSRR_TINY_MAX_SERVICES=1`) | `208 B` | `72 B` | `~3.1 KB` |
 
 ## Wire Service Contract (`service_id = 1`)
 
