@@ -6,6 +6,36 @@ defmodule SrrAvr do
   alias SrrAvr.Client
 
   @doc """
+  Resolves the transport from `SRR_SERIAL` (e.g. `/dev/ttyACM0`) and `SRR_BAUD`
+  (default `115200`), falling back to the local C simulator `build/avr_sim`.
+  """
+  def default_transport do
+    case System.get_env("SRR_SERIAL") do
+      nil ->
+        {:sim, Path.expand("../../build/avr_sim", __DIR__)}
+
+      "" ->
+        {:sim, Path.expand("../../build/avr_sim", __DIR__)}
+
+      device ->
+        baud =
+          case Integer.parse(System.get_env("SRR_BAUD", "115200")) do
+            {n, _} -> n
+            :error -> 115_200
+          end
+
+        {:serial, device, baud}
+    end
+  end
+
+  @doc """
+  Starts the supervised AVR Client + Web UI (used by `make web` / `make web-serial`).
+  """
+  def start_web(opts \\ []) do
+    SrrAvr.Supervisor.start_link(opts)
+  end
+
+  @doc """
   Interactive conference demo helper: blinks pin 13, reads ADC0, and sweeps PWM on pin 9.
   """
   def demo(opts \\ []) do

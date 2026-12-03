@@ -16,7 +16,7 @@ FW_DIR := firmware/srr_avr_io/src
 
 .DEFAULT_GOAL := help
 
-.PHONY: help all sim test setup-avr arduino-build arduino-upload sync-srr clean
+.PHONY: help all sim test web web-serial setup-avr arduino-build arduino-upload sync-srr clean
 
 help: ## Show all Makefile targets, tests, and toolchain setup
 	@echo "srr-beam-avr — AVR Arduino (srr_tiny) + Elixir/BEAM Wire"
@@ -36,6 +36,12 @@ sim: $(SIM_BIN) ## Build POSIX C simulator (build/avr_sim)
 
 test: sim ## Build simulator and run Elixir ExUnit + E2E tests
 	cd elixir/srr_avr && mix test
+
+web: sim ## Start zero-dependency Elixir Web UI on http://localhost:4000 (simulator)
+	cd elixir/srr_avr && mix run --no-halt -e "SrrAvr.start_web(port: 4000)"
+
+web-serial: ## Start Elixir Web UI against real Arduino at $(PORT) (e.g. PORT=/dev/ttyACM0)
+	cd elixir/srr_avr && SRR_SERIAL=$(PORT) mix run --no-halt -e "SrrAvr.start_web(port: 4000)"
 
 setup-avr: ## Install mise tools (elixir, erlang, arduino-cli) and arduino:avr core (avr-gcc + SDK)
 	mise install

@@ -59,6 +59,23 @@ SrrAvr.demo()
 # => {:ok, %{pong: "PONG", adc0: 512}}
 ```
 
+### Zero-Dependency Web UI (`:gen_tcp` + OTP Supervisor)
+
+Start the live control panel (Saša Jurić style — pure `:gen_tcp`, single HTML/JS page, no Phoenix/npm):
+
+```bash
+make web
+# Open http://localhost:4000
+```
+
+Or point the exact same UI at a flashed Arduino:
+
+```bash
+make web-serial PORT=/dev/ttyACM0
+```
+
+The UI displays the live `SrrAvr.Client` BEAM PID, GPIO toggles (`D9..D13`), `SRR_WIRE_PULSE`, `PWM` slider (`D9`), `ADC` bars (`A0..A3`), and a **"Kill Client"** button to demonstrate `:one_for_one` OTP supervision recovery live.
+
 ---
 
 ## Flashing a Real AVR Arduino (Uno / Nano)

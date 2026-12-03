@@ -61,4 +61,60 @@ defmodule SrrAvrTest do
 
     assert :ok = Client.stop(avr)
   end
+
+  test "Web UI HTTP endpoints and OTP supervision recovery" do
+    {:ok, sup} =
+      SrrAvr.Supervisor.start_link(
+        client_name: :test_avr_client,
+        web_name: :test_avr_web,
+        transport: {:sim, @sim_path},
+        port: 0
+      )
+
+    port = SrrAvr.Web.port(:test_avr_web)
+
+    {200, html} = http_req(port, "GET", "/")
+    assert html =~ "srr-beam-avr"
+
+    {200, status_json} = http_req(port, "GET", "/api/status")
+    status = JSON.decode!(status_json)
+    assert status["pong"] == "PONG"
+    assert status["adc"] == [512, 256, 768, 1023]
+    old_pid = status["client"]["pid"]
+
+    {200, gpio_json} = http_req(port, "POST", "/api/gpio?pin=13&val=1")
+    assert JSON.decode!(gpio_json)["val"] == 1
+
+    {200, pwm_json} = http_req(port, "POST", "/api/pwm?pin=9&duty=128")
+    assert JSON.decode!(pwm_json)["duty"] == 128
+
+    {200, _} = http_req(port, "POST", "/api/crash")
+    Process.sleep(50)
+
+    {200, recovered_json} = http_req(port, "GET", "/api/status")
+    recovered = JSON.decode!(recovered_json)
+    assert recovered["pong"] == "PONG"
+    assert recovered["client"]["pid"] != old_pid
+
+    Supervisor.stop(sup)
+  end
+
+  defp http_req(port, method, path) do
+    {:ok, sock} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+    :ok = :gen_tcp.send(sock, "#{method} #{path} HTTP/1.1\r\nHost: localhost\r\n\r\n")
+    raw = recv_all(sock, <<>>)
+    :gen_tcp.close(sock)
+
+    [head, body] = String.split(raw, "\r\n\r\n", parts: 2)
+    [status_line | _] = String.split(head, "\r\n")
+    [_http, code_str | _] = String.split(status_line, " ")
+    {String.to_integer(code_str), body}
+  end
+
+  defp recv_all(sock, acc) do
+    case :gen_tcp.recv(sock, 0, 2_000) do
+      {:ok, chunk} -> recv_all(sock, acc <> chunk)
+      {:error, :closed} -> acc
+    end
+  end
 end

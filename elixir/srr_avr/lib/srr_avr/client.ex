@@ -23,6 +23,7 @@ defmodule SrrAvr.Client do
 
   defstruct [
     :port,
+    :transport,
     :notify,
     session_id: 1,
     next_tid: 1,
@@ -40,6 +41,9 @@ defmodule SrrAvr.Client do
   end
 
   def stop(server), do: GenServer.stop(server)
+
+  @spec info(GenServer.server()) :: map()
+  def info(server), do: GenServer.call(server, :info)
 
   @spec ping(GenServer.server(), timeout()) :: {:ok, binary()} | {:error, term()}
   def ping(server, timeout \\ @default_timeout) do
@@ -130,11 +134,16 @@ defmodule SrrAvr.Client do
 
     case open_port(transport) do
       {:ok, port} ->
-        {:ok, %__MODULE__{port: port, session_id: session_id, notify: notify}}
+        {:ok, %__MODULE__{port: port, transport: transport, session_id: session_id, notify: notify}}
 
       {:error, reason} ->
         {:stop, reason}
     end
+  end
+
+  @impl true
+  def handle_call(:info, _from, state) do
+    {:reply, %{pid: inspect(self()), transport: inspect(state.transport), session_id: state.session_id}, state}
   end
 
   @impl true
