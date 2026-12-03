@@ -149,6 +149,15 @@ defmodule SrrAvr.Web do
     {200, "text/html", html_page()}
   end
 
+  defp route("GET", "/slides", _q, _client) do
+    slides_path = Path.expand("../../../../slides/index.html", __DIR__)
+
+    case File.read(slides_path) do
+      {:ok, html} -> {200, "text/html", html}
+      {:error, _} -> {404, "text/plain", "slides/index.html not found"}
+    end
+  end
+
   defp route("GET", "/api/status", _q, client) do
     info = Client.info(client)
     pong = case Client.ping(client) do
@@ -347,6 +356,7 @@ defmodule SrrAvr.Web do
           <div class="sub">Elixir/OTP :gen_tcp &harr; SRR Wire v1 (COBS + CRC-16) &harr; AVR srr_tiny</div>
         </div>
         <div class="row">
+          <a href="/slides" target="_blank" rel="noopener"><button type="button">Slides</button></a>
           <button id="theme-btn" onclick="toggleTheme()">Light Mode</button>
           <button class="danger" onclick="crashClient()">Kill Client</button>
         </div>

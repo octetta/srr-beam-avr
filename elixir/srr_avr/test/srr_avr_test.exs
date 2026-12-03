@@ -75,6 +75,10 @@ defmodule SrrAvrTest do
 
     {200, html} = http_req(port, "GET", "/")
     assert html =~ "srr-beam-avr"
+    assert html =~ ~s(href="/slides")
+
+    {200, slides_html} = http_req(port, "GET", "/slides")
+    assert slides_html =~ "Elixir Meets 2 KB of SRAM"
 
     {200, code_json} = http_req(port, "GET", "/api/code")
     code_resp = JSON.decode!(code_json)
