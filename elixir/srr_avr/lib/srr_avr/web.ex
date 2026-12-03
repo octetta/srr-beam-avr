@@ -377,6 +377,7 @@ defmodule SrrAvr.Web do
             <div id="sim-adc-ctrl" style="display:none">
               <span class="sub">Sim A0:</span>
               <input type="range" id="sim-a0" min="0" max="1023" value="512" oninput="setSimAdc(0, this.value)" />
+              <button id="wave-btn" onclick="toggleWave()">Sine A0</button>
             </div>
           </div>
           <div id="adc"></div>
@@ -492,6 +493,29 @@ defmodule SrrAvr.Web do
 
         async function setSimAdc(ch, raw) {
           await post(`/api/sim/adc?ch=${ch}&raw=${raw}`);
+        }
+
+        let waveTimer = null;
+        let wavePhase = 0;
+
+        function toggleWave() {
+          const btn = document.getElementById('wave-btn');
+          if (waveTimer) {
+            clearInterval(waveTimer);
+            waveTimer = null;
+            btn.classList.remove('on');
+            btn.textContent = 'Sine A0';
+          } else {
+            btn.classList.add('on');
+            btn.textContent = 'Stop Sine';
+            waveTimer = setInterval(async () => {
+              wavePhase += 0.25;
+              const raw = Math.round(511.5 + 511.5 * Math.sin(wavePhase));
+              document.getElementById('sim-a0').value = raw;
+              await fetch(`/api/sim/adc?ch=0&raw=${raw}`, { method: 'POST' });
+              refresh();
+            }, 120);
+          }
         }
 
         async function crashClient() {
