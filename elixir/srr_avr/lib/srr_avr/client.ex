@@ -1,0 +1,274 @@
+defmodule SrrAvr.Client do
+  @moduledoc """
+  GenServer client for the AVR Arduino SRR Tiny GPIO / ADC / PWM server.
+
+  Speaks SRR Wire v1 (32B header + CRC-16-CCITT + COBS + 0x00) over a BEAM Port,
+  talking either to the POSIX simulator (`{:sim, path}`) or a serial device
+  (`{:serial, "/dev/ttyACM0", 115_200}` via `socat`).
+  """
+
+  use GenServer
+  require Logger
+  alias SrrAvr.Wire
+
+  @service_io 1
+  @op_ping 0x01
+  @op_pin_mode 0x02
+  @op_gpio_write 0x03
+  @op_gpio_read 0x04
+  @op_adc_read 0x05
+  @op_pwm_write 0x06
+
+  @default_timeout 2_000
+
+  defstruct [
+    :port,
+    :notify,
+    session_id: 1,
+    next_tid: 1,
+    rx_buf: <<>>,
+    pending: %{}
+  ]
+
+  # ---------------------------------------------------------------------------
+  # Public API
+  # ---------------------------------------------------------------------------
+
+  def start_link(opts \\ []) do
+    {gen_opts, init_opts} = Keyword.split(opts, [:name])
+    GenServer.start_link(__MODULE__, init_opts, gen_opts)
+  end
+
+  def stop(server), do: GenServer.stop(server)
+
+  @spec ping(GenServer.server(), timeout()) :: {:ok, binary()} | {:error, term()}
+  def ping(server, timeout \\ @default_timeout) do
+    request(server, @service_io, @op_ping, <<>>, timeout)
+  end
+
+  @spec pin_mode(GenServer.server(), non_neg_integer(), :input | :output | :input_pullup, timeout()) ::
+          :ok | {:error, term()}
+  def pin_mode(server, pin, mode, timeout \\ @default_timeout) do
+    mode_byte =
+      case mode do
+        :input -> 0
+        :output -> 1
+        :input_pullup -> 2
+      end
+
+    case request(server, @service_io, @op_pin_mode, <<pin::8, mode_byte::8>>, timeout) do
+      {:ok, <<^pin::8, ^mode_byte::8>>} -> :ok
+      {:ok, other} -> {:error, {:unexpected_reply, other}}
+      err -> err
+    end
+  end
+
+  @spec gpio_write(GenServer.server(), non_neg_integer(), 0 | 1 | boolean(), timeout()) ::
+          :ok | {:error, term()}
+  def gpio_write(server, pin, val, timeout \\ @default_timeout) do
+    v = normalize_bit(val)
+
+    case request(server, @service_io, @op_gpio_write, <<pin::8, v::8>>, timeout) do
+      {:ok, <<^pin::8, ^v::8>>} -> :ok
+      {:ok, other} -> {:error, {:unexpected_reply, other}}
+      err -> err
+    end
+  end
+
+  @doc "Fire-and-forget SRR_WIRE_PULSE to set a GPIO pin with no reply frame."
+  @spec gpio_pulse(GenServer.server(), non_neg_integer(), 0 | 1 | boolean()) :: :ok
+  def gpio_pulse(server, pin, val) do
+    v = normalize_bit(val)
+    GenServer.cast(server, {:pulse, @service_io, @op_gpio_write, <<pin::8, v::8>>})
+  end
+
+  @spec gpio_read(GenServer.server(), non_neg_integer(), timeout()) ::
+          {:ok, 0 | 1} | {:error, term()}
+  def gpio_read(server, pin, timeout \\ @default_timeout) do
+    case request(server, @service_io, @op_gpio_read, <<pin::8>>, timeout) do
+      {:ok, <<^pin::8, v::8>>} -> {:ok, v}
+      {:ok, other} -> {:error, {:unexpected_reply, other}}
+      err -> err
+    end
+  end
+
+  @spec adc_read(GenServer.server(), non_neg_integer(), timeout()) ::
+          {:ok, non_neg_integer()} | {:error, term()}
+  def adc_read(server, channel, timeout \\ @default_timeout) do
+    case request(server, @service_io, @op_adc_read, <<channel::8>>, timeout) do
+      {:ok, <<^channel::8, raw::16-little>>} -> {:ok, raw}
+      {:ok, other} -> {:error, {:unexpected_reply, other}}
+      err -> err
+    end
+  end
+
+  @spec pwm_write(GenServer.server(), non_neg_integer(), non_neg_integer(), timeout()) ::
+          :ok | {:error, term()}
+  def pwm_write(server, pin, duty, timeout \\ @default_timeout) when duty in 0..255 do
+    case request(server, @service_io, @op_pwm_write, <<pin::8, duty::8>>, timeout) do
+      {:ok, <<^pin::8, ^duty::8>>} -> :ok
+      {:ok, other} -> {:error, {:unexpected_reply, other}}
+      err -> err
+    end
+  end
+
+  @spec request(GenServer.server(), non_neg_integer(), non_neg_integer(), binary(), timeout()) ::
+          {:ok, binary()} | {:error, term()}
+  def request(server, service_id, op_id, payload \\ <<>>, timeout \\ @default_timeout) do
+    GenServer.call(server, {:request, service_id, op_id, payload, timeout}, timeout + 500)
+  end
+
+  # ---------------------------------------------------------------------------
+  # GenServer Callbacks
+  # ---------------------------------------------------------------------------
+
+  @impl true
+  def init(opts) do
+    transport = Keyword.get(opts, :transport, {:sim, Path.expand("../../build/avr_sim", __DIR__)})
+    session_id = Keyword.get(opts, :session_id, 1)
+    notify = Keyword.get(opts, :notify)
+
+    case open_port(transport) do
+      {:ok, port} ->
+        {:ok, %__MODULE__{port: port, session_id: session_id, notify: notify}}
+
+      {:error, reason} ->
+        {:stop, reason}
+    end
+  end
+
+  @impl true
+  def handle_call({:request, service_id, op_id, payload, timeout}, from, state) do
+    tid = state.next_tid
+    frame = Wire.encode_frame(:request, service_id, op_id, tid, payload, session_id: state.session_id)
+    Port.command(state.port, frame)
+
+    timer_ref = Process.send_after(self(), {:req_timeout, tid}, timeout)
+    pending = Map.put(state.pending, tid, {from, timer_ref})
+    {:noreply, %{state | next_tid: tid + 1, pending: pending}}
+  end
+
+  @impl true
+  def handle_cast({:pulse, service_id, op_id, payload}, state) do
+    frame = Wire.encode_frame(:pulse, service_id, op_id, 0, payload, session_id: state.session_id)
+    Port.command(state.port, frame)
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_info({port, {:data, chunk}}, %{port: port} = state) do
+    {packets, rest} = split_cobs_packets(state.rx_buf <> chunk)
+    new_state = Enum.reduce(packets, %{state | rx_buf: rest}, &dispatch_packet/2)
+    {:noreply, new_state}
+  end
+
+  def handle_info({:req_timeout, tid}, state) do
+    case Map.pop(state.pending, tid) do
+      {{from, _timer}, pending} ->
+        GenServer.reply(from, {:error, :timeout})
+        {:noreply, %{state | pending: pending}}
+
+      {nil, _pending} ->
+        {:noreply, state}
+    end
+  end
+
+  def handle_info({port, {:exit_status, status}}, %{port: port} = state) do
+    for {_tid, {from, timer}} <- state.pending do
+      Process.cancel_timer(timer)
+      GenServer.reply(from, {:error, {:port_exited, status}})
+    end
+
+    {:stop, {:port_exited, status}, %{state | pending: %{}}}
+  end
+
+  @impl true
+  def terminate(_reason, %{port: port}) when is_port(port) do
+    if Port.info(port) != nil do
+      Port.close(port)
+    end
+
+    :ok
+  end
+
+  def terminate(_reason, _state), do: :ok
+
+  # ---------------------------------------------------------------------------
+  # Helpers
+  # ---------------------------------------------------------------------------
+
+  defp open_port({:sim, path}) do
+    if File.exists?(path) do
+      port = Port.open({:spawn_executable, path}, [:binary, :exit_status, :use_stdio])
+      {:ok, port}
+    else
+      {:error, {:sim_not_found, path}}
+    end
+  end
+
+  defp open_port({:serial, device, baud}) do
+    case System.find_executable("socat") do
+      nil ->
+        {:error, :socat_not_found}
+
+      socat ->
+        args = ["STDIO", "FILE:#{device},b#{baud},raw,echo=0"]
+        port = Port.open({:spawn_executable, socat}, [:binary, :exit_status, :use_stdio, args: args])
+        {:ok, port}
+    end
+  end
+
+  defp split_cobs_packets(buf) do
+    case :binary.split(buf, <<0>>) do
+      [packet, rest] ->
+        {more, final_rest} = split_cobs_packets(rest)
+        packets = if packet == <<>>, do: more, else: [packet | more]
+        {packets, final_rest}
+
+      [incomplete] ->
+        {[], incomplete}
+    end
+  end
+
+  defp dispatch_packet(packet, state) do
+    case Wire.decode_frame(packet) do
+      {:ok, %{type: :reply, trans_id: tid, payload: payload}} ->
+        case Map.pop(state.pending, tid) do
+          {{from, timer}, pending} ->
+            Process.cancel_timer(timer)
+            GenServer.reply(from, {:ok, payload})
+            %{state | pending: pending}
+
+          {nil, _} ->
+            state
+        end
+
+      {:ok, %{type: :error, trans_id: tid, flags: flags}} ->
+        case Map.pop(state.pending, tid) do
+          {{from, timer}, pending} ->
+            Process.cancel_timer(timer)
+            GenServer.reply(from, {:error, {:avr_error, flags}})
+            %{state | pending: pending}
+
+          {nil, _} ->
+            state
+        end
+
+      {:ok, %{type: :pulse} = frame} ->
+        if is_pid(state.notify), do: send(state.notify, {:srr_pulse, frame})
+        state
+
+      {:ok, _other} ->
+        state
+
+      {:error, reason} ->
+        Logger.warning("SRR wire decode error: #{inspect(reason)}")
+        state
+    end
+  end
+
+  defp normalize_bit(true), do: 1
+  defp normalize_bit(false), do: 0
+  defp normalize_bit(0), do: 0
+  defp normalize_bit(n) when is_integer(n), do: 1
+end
