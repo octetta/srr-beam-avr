@@ -12,10 +12,10 @@ defmodule SrrAvr do
   def default_transport do
     case System.get_env("SRR_SERIAL") do
       nil ->
-        {:sim, Path.expand("../../build/avr_sim", __DIR__)}
+        {:sim, Path.expand("../../../build/avr_sim", __DIR__)}
 
       "" ->
-        {:sim, Path.expand("../../build/avr_sim", __DIR__)}
+        {:sim, Path.expand("../../../build/avr_sim", __DIR__)}
 
       device ->
         baud =

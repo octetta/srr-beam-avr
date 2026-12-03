@@ -128,7 +128,7 @@ defmodule SrrAvr.Client do
 
   @impl true
   def init(opts) do
-    transport = Keyword.get(opts, :transport, {:sim, Path.expand("../../build/avr_sim", __DIR__)})
+    transport = Keyword.get(opts, :transport, {:sim, Path.expand("../../../build/avr_sim", __DIR__)})
     session_id = Keyword.get(opts, :session_id, 1)
     notify = Keyword.get(opts, :notify)
 
