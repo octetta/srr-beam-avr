@@ -78,8 +78,10 @@ defmodule SrrAvrTest do
 
     {200, code_json} = http_req(port, "GET", "/api/code")
     code_resp = JSON.decode!(code_json)
-    assert length(code_resp["files"]) == 6
+    assert length(code_resp["files"]) == 9
     assert Enum.any?(code_resp["files"], &(&1["id"] == "ino" and &1["lines"] < 50))
+    assert Enum.any?(code_resp["files"], &(&1["id"] == "tiny_c"))
+    assert Enum.any?(code_resp["files"], &(&1["id"] == "wire_c"))
 
     {200, status_json} = http_req(port, "GET", "/api/status")
     status = JSON.decode!(status_json)

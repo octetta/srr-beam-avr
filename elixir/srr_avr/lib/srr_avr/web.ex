@@ -190,6 +190,9 @@ defmodule SrrAvr.Web do
     sources = [
       {"ino", "Arduino Sketch", "firmware/srr_avr_io/srr_avr_io.ino", "c"},
       {"io_c", "C I/O Service", "firmware/srr_avr_io/src/io_service.c", "c"},
+      {"hal_cpp", "AVR HAL", "firmware/srr_avr_io/src/hal_avr.cpp", "c"},
+      {"tiny_c", "srr_tiny.c", "firmware/srr_avr_io/src/srr/srr_tiny.c", "c"},
+      {"wire_c", "srr_wire.c", "firmware/srr_avr_io/src/srr/srr_wire.c", "c"},
       {"wire_ex", "Elixir Wire", "elixir/srr_avr/lib/srr_avr/wire.ex", "ex"},
       {"client_ex", "Elixir Client", "elixir/srr_avr/lib/srr_avr/client.ex", "ex"},
       {"sup_ex", "OTP Supervisor", "elixir/srr_avr/lib/srr_avr/supervisor.ex", "ex"},
