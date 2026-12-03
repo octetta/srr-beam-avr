@@ -37,8 +37,8 @@ sim: $(SIM_BIN) ## Build POSIX C simulator (build/avr_sim)
 test: sim ## Build simulator and run Elixir ExUnit + E2E tests
 	cd elixir/srr_avr && mix test
 
-setup-avr: ## Install arduino-cli via mise and the arduino:avr core (avr-gcc + SDK)
-	mise use -g arduino-cli@latest
+setup-avr: ## Install mise tools (elixir, erlang, arduino-cli) and arduino:avr core (avr-gcc + SDK)
+	mise install
 	arduino-cli core update-index
 	arduino-cli core install arduino:avr
 
