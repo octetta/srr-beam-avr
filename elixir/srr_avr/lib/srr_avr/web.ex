@@ -283,79 +283,102 @@ defmodule SrrAvr.Web do
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>srr-beam-avr — Elixir + AVR Tiny Control</title>
       <style>
-        :root { color-scheme: dark; --bg: #0f1117; --card: #181b24; --border: #2a3040; --fg: #e6edf3; --muted: #8b949e; --accent: #a371f7; --ok: #3fb950; --warn: #f85149; }
-        body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--fg); max-width: 780px; margin: 24px auto; padding: 0 16px; }
-        h1 { font-size: 1.25rem; margin: 0 0 6px; }
-        .sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 18px; }
-        .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
-        .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-        button { background: #212634; color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-family: inherit; cursor: pointer; }
+        :root { color-scheme: dark; --bg: #0f1117; --card: #181b24; --btn: #212634; --bar-bg: #0b0d12; --border: #2a3040; --fg: #e6edf3; --muted: #8b949e; --accent: #a371f7; --ok: #3fb950; --ok-bg: #1f4d2b; --warn: #f85149; --warn-fg: #ff9492; }
+        :root.light { color-scheme: light; --bg: #f4f6f9; --card: #ffffff; --btn: #eef1f5; --bar-bg: #e6eaf0; --border: #cfd7e3; --fg: #1b222c; --muted: #57606a; --accent: #6f42c1; --ok: #1a7f37; --ok-bg: #dafbe1; --warn: #cf222e; --warn-fg: #cf222e; }
+        * { box-sizing: border-box; }
+        body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--bg); color: var(--fg); max-width: 1040px; margin: 12px auto; padding: 0 12px; }
+        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+        h1 { font-size: 1.1rem; margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+        .sub { color: var(--muted); font-size: 0.78rem; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; }
+        .full { grid-column: 1 / -1; }
+        .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+        button { background: var(--btn); color: var(--fg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 9px; font-family: inherit; font-size: 0.8rem; cursor: pointer; }
         button:hover { border-color: var(--accent); }
-        button.on { background: #1f4d2b; border-color: var(--ok); }
-        button.danger { border-color: var(--warn); color: #ff9492; }
-        .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; border: 1px solid var(--border); }
+        button.on { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+        button.danger { border-color: var(--warn); color: var(--warn-fg); }
+        .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.74rem; border: 1px solid var(--border); }
         .pill.ok { border-color: var(--ok); color: var(--ok); }
-        .adc-row { display: grid; grid-template-columns: 48px 1fr 56px; align-items: center; gap: 10px; margin: 6px 0; }
-        .bar-wrap { background: #0b0d12; border: 1px solid var(--border); height: 12px; border-radius: 6px; overflow: hidden; }
+        .adc-row { display: grid; grid-template-columns: 32px 1fr 44px; align-items: center; gap: 8px; margin: 4px 0; font-size: 0.8rem; }
+        .bar-wrap { background: var(--bar-bg); border: 1px solid var(--border); height: 10px; border-radius: 5px; overflow: hidden; }
         .bar { background: var(--accent); height: 100%; width: 0%; transition: width 120ms linear; }
-        input[type=range] { width: 220px; accent-color: var(--accent); }
-        pre { margin: 0; font-size: 0.8rem; color: var(--muted); max-height: 110px; overflow: auto; }
+        input[type=range] { width: 170px; accent-color: var(--accent); vertical-align: middle; }
+        pre { margin: 0; font-size: 0.75rem; color: var(--muted); max-height: 68px; overflow: auto; line-height: 1.35; }
       </style>
     </head>
     <body>
-      <h1>srr-beam-avr <span class="pill ok" id="pong">connecting...</span></h1>
-      <div class="sub">Elixir/OTP :gen_tcp UI &harr; SRR Wire v1 (COBS + CRC-16) &harr; AVR srr_tiny</div>
-
-      <div class="card row">
+      <div class="topbar">
         <div>
-          <div>Client PID: <strong id="pid">-</strong></div>
-          <div class="sub" style="margin:4px 0 0">Transport: <span id="transport">-</span></div>
+          <h1>srr-beam-avr <span class="pill ok" id="pong">connecting...</span></h1>
+          <div class="sub">Elixir/OTP :gen_tcp &harr; SRR Wire v1 (COBS + CRC-16) &harr; AVR srr_tiny</div>
         </div>
-        <button class="danger" onclick="crashClient()">Kill Client (Test OTP Supervisor)</button>
-      </div>
-
-      <div class="card">
-        <div class="row" style="margin-bottom:8px"><strong>GPIO Digital Pins (D9..D13)</strong><span class="sub" style="margin:0">Click to toggle / Pulse D13</span></div>
-        <div class="row" id="pins"></div>
-      </div>
-
-      <div class="card">
         <div class="row">
-          <strong>PWM (Pin D9 analogWrite)</strong>
-          <div>
-            <input type="range" id="pwm" min="0" max="255" value="0" oninput="setPwm(9, this.value)" />
-            <span id="pwm-val">0</span>
+          <button id="theme-btn" onclick="toggleTheme()">Light Mode</button>
+          <button class="danger" onclick="crashClient()">Kill Client</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card full row">
+          <div>PID: <strong id="pid">-</strong></div>
+          <div class="sub">Transport: <span id="transport">-</span></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="margin-bottom:6px"><strong>GPIO (D9..D13)</strong><span class="sub">Toggle / Pulse</span></div>
+          <div class="row" id="pins" style="justify-content:flex-start"></div>
+          <div class="row" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border)">
+            <strong>PWM D9</strong>
+            <div>
+              <input type="range" id="pwm" min="0" max="255" value="0" oninput="setPwm(9, this.value)" />
+              <span id="pwm-val">0</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="row">
-          <strong>ADC Channels (A0..A3, 10-bit 0..1023)</strong>
-          <div id="sim-adc-ctrl" style="display:none">
-            <span class="sub">Sim A0:</span>
-            <input type="range" id="sim-a0" min="0" max="1023" value="512" oninput="setSimAdc(0, this.value)" />
+        <div class="card">
+          <div class="row" style="margin-bottom:4px">
+            <strong>ADC (A0..A3)</strong>
+            <div id="sim-adc-ctrl" style="display:none">
+              <span class="sub">Sim A0:</span>
+              <input type="range" id="sim-a0" min="0" max="1023" value="512" oninput="setSimAdc(0, this.value)" />
+            </div>
           </div>
+          <div id="adc"></div>
         </div>
-        <div id="adc"></div>
-      </div>
 
-      <div class="card" id="sim-card" style="display:none">
-        <div class="row" style="margin-bottom:8px">
-          <strong>AVR Simulator Internals (service_id=2)</strong>
-          <span class="pill" id="sim-ram">-</span>
+        <div class="card full" id="sim-card" style="display:none">
+          <div class="row" style="margin-bottom:6px">
+            <strong>AVR Simulator Internals (service_id=2)</strong>
+            <span class="pill" id="sim-ram">-</span>
+          </div>
+          <div class="sub" style="margin-bottom:6px" id="sim-counters">-</div>
+          <div class="row" id="sim-pins" style="justify-content:flex-start"></div>
         </div>
-        <div class="sub" style="margin:0 0 8px" id="sim-counters">-</div>
-        <div class="row" id="sim-pins"></div>
-      </div>
 
-      <div class="card">
-        <pre id="log">Ready.</pre>
+        <div class="card full">
+          <pre id="log">Ready.</pre>
+        </div>
       </div>
 
       <script>
+        function applyTheme(theme) {
+          const isLight = theme === 'light';
+          document.documentElement.classList.toggle('light', isLight);
+          document.getElementById('theme-btn').textContent = isLight ? 'Dark Mode' : 'Light Mode';
+        }
+
+        function toggleTheme() {
+          const next = document.documentElement.classList.contains('light') ? 'dark' : 'light';
+          localStorage.setItem('srr_theme', next);
+          applyTheme(next);
+        }
+
+        applyTheme(localStorage.getItem('srr_theme') || 'dark');
+
         const logEl = document.getElementById('log');
-        function log(msg) { logEl.textContent = msg + '\\n' + logEl.textContent.split('\\n').slice(0, 6).join('\\n'); }
+        function log(msg) { logEl.textContent = msg + '\\n' + logEl.textContent.split('\\n').slice(0, 4).join('\\n'); }
 
         async function post(url) {
           const res = await fetch(url, { method: 'POST' });
