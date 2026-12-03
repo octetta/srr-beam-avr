@@ -76,6 +76,11 @@ defmodule SrrAvrTest do
     {200, html} = http_req(port, "GET", "/")
     assert html =~ "srr-beam-avr"
 
+    {200, code_json} = http_req(port, "GET", "/api/code")
+    code_resp = JSON.decode!(code_json)
+    assert length(code_resp["files"]) == 6
+    assert Enum.any?(code_resp["files"], &(&1["id"] == "ino" and &1["lines"] < 50))
+
     {200, status_json} = http_req(port, "GET", "/api/status")
     status = JSON.decode!(status_json)
     assert status["pong"] == "PONG"

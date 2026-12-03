@@ -184,6 +184,29 @@ defmodule SrrAvr.Web do
     json(200, %{ok: true, client: info, pong: pong, pins: pins, adc: adc, sim: sim})
   end
 
+  defp route("GET", "/api/code", _q, _client) do
+    root = Path.expand("../../../..", __DIR__)
+
+    sources = [
+      {"ino", "Arduino Sketch", "firmware/srr_avr_io/srr_avr_io.ino", "c"},
+      {"io_c", "C I/O Service", "firmware/srr_avr_io/src/io_service.c", "c"},
+      {"wire_ex", "Elixir Wire", "elixir/srr_avr/lib/srr_avr/wire.ex", "ex"},
+      {"client_ex", "Elixir Client", "elixir/srr_avr/lib/srr_avr/client.ex", "ex"},
+      {"sup_ex", "OTP Supervisor", "elixir/srr_avr/lib/srr_avr/supervisor.ex", "ex"},
+      {"web_ex", "Web Server", "elixir/srr_avr/lib/srr_avr/web.ex", "ex"}
+    ]
+
+    files =
+      for {id, label, rel_path, lang} <- sources do
+        abs = Path.join(root, rel_path)
+        content = File.read!(abs)
+        lines = length(String.split(content, "\n"))
+        %{id: id, label: label, path: rel_path, lang: lang, lines: lines, bytes: byte_size(content), code: content}
+      end
+
+    json(200, %{ok: true, files: files})
+  end
+
   defp route("POST", "/api/sim/adc", q, client) do
     with {:ok, ch} <- parse_int(q["ch"], 0..7),
          {:ok, raw} <- parse_int(q["raw"], 0..1023),
@@ -305,6 +328,13 @@ defmodule SrrAvr.Web do
         .bar { background: var(--accent); height: 100%; width: 0%; transition: width 120ms linear; }
         input[type=range] { width: 170px; accent-color: var(--accent); vertical-align: middle; }
         pre { margin: 0; font-size: 0.75rem; color: var(--muted); max-height: 68px; overflow: auto; line-height: 1.35; }
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+        .tab.active { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
+        .code-view { max-height: 68vh; overflow: auto; background: var(--bar-bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.76rem; line-height: 1.45; color: var(--fg); white-space: pre; tab-size: 2; }
+        .tok-kw { color: var(--accent); font-weight: 600; }
+        .tok-str { color: var(--ok); }
+        .tok-com { color: var(--muted); font-style: italic; }
+        .tok-num { color: #d29922; }
       </style>
     </head>
     <body>
@@ -319,7 +349,11 @@ defmodule SrrAvr.Web do
         </div>
       </div>
 
-      <div class="grid">
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-tab="control" onclick="selectTab('control')">Live Control</button>
+      </div>
+
+      <div id="tab-control" class="grid">
         <div class="card full row">
           <div>PID: <strong id="pid">-</strong></div>
           <div class="sub">Transport: <span id="transport">-</span></div>
@@ -362,6 +396,14 @@ defmodule SrrAvr.Web do
         </div>
       </div>
 
+      <div id="tab-code" class="card" style="display:none">
+        <div class="row" style="margin-bottom:8px">
+          <strong id="code-path">-</strong>
+          <span class="pill" id="code-stats">-</span>
+        </div>
+        <div class="code-view" id="code-body"></div>
+      </div>
+
       <script>
         function applyTheme(theme) {
           const isLight = theme === 'light';
@@ -379,6 +421,62 @@ defmodule SrrAvr.Web do
 
         const logEl = document.getElementById('log');
         function log(msg) { logEl.textContent = msg + '\\n' + logEl.textContent.split('\\n').slice(0, 4).join('\\n'); }
+
+        let codeFiles = {};
+        let activeTab = 'control';
+
+        function escHtml(s) {
+          return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function highlightCode(src, lang) {
+          const kwList = lang === 'c'
+            ? 'void|int|uint8_t|uint16_t|uint32_t|size_t|static|const|return|switch|case|default|if|else|while|for|break|include|define'
+            : 'defmodule|defp|def|do|end|case|when|with|else|if|for|into|use|alias|require|import|fn|true|false|nil';
+          const re = lang === 'c'
+            ? new RegExp(`(\\/\\/.*$|"[^"]*"|\\b(?:${kwList})\\b|\\b(?:0x[0-9a-fA-F]+|\\d+)\\b)`, 'g')
+            : new RegExp(`(#.*$|"[^"]*"|\\b(?:${kwList})\\b|\\b(?:0x[0-9a-fA-F]+|\\d+)\\b)`, 'g');
+          return src.split('\\n').map((line, i) => {
+            const num = String(i + 1).padStart(3, ' ') + '  ';
+            const html = escHtml(line).replace(re, (m) => {
+              if (m.startsWith('//') || m.startsWith('#')) return `<span class="tok-com">${m}</span>`;
+              if (m.startsWith('"')) return `<span class="tok-str">${m}</span>`;
+              if (/^(0x|\\d)/.test(m)) return `<span class="tok-num">${m}</span>`;
+              return `<span class="tok-kw">${m}</span>`;
+            });
+            return `<span class="tok-com">${num}</span>${html}`;
+          }).join('\\n');
+        }
+
+        function selectTab(id) {
+          activeTab = id;
+          document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+          const isControl = id === 'control';
+          document.getElementById('tab-control').style.display = isControl ? 'grid' : 'none';
+          document.getElementById('tab-code').style.display = isControl ? 'none' : 'block';
+          if (!isControl && codeFiles[id]) {
+            const f = codeFiles[id];
+            document.getElementById('code-path').textContent = f.path;
+            document.getElementById('code-stats').textContent = `${f.lines} lines · ${f.bytes} B`;
+            document.getElementById('code-body').innerHTML = highlightCode(f.code, f.lang);
+          }
+        }
+
+        async function loadCodeTabs() {
+          const res = await fetch('/api/code');
+          const d = await res.json();
+          const tabsEl = document.getElementById('tabs');
+          d.files.forEach(f => {
+            codeFiles[f.id] = f;
+            const b = document.createElement('button');
+            b.className = 'tab';
+            b.dataset.tab = f.id;
+            b.textContent = `${f.label} (${f.lines}L)`;
+            b.onclick = () => selectTab(f.id);
+            tabsEl.appendChild(b);
+          });
+        }
+        loadCodeTabs();
 
         async function post(url) {
           const res = await fetch(url, { method: 'POST' });
