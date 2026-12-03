@@ -19,6 +19,11 @@ defmodule SrrAvr.Client do
   @op_adc_read 0x05
   @op_pwm_write 0x06
 
+  @service_sim 2
+  @sim_op_stats 0x01
+  @sim_op_pins 0x02
+  @sim_op_adc_set 0x03
+
   @default_timeout 2_000
 
   defstruct [
@@ -120,6 +125,69 @@ defmodule SrrAvr.Client do
           {:ok, binary()} | {:error, term()}
   def request(server, service_id, op_id, payload \\ <<>>, timeout \\ @default_timeout) do
     GenServer.call(server, {:request, service_id, op_id, payload, timeout}, timeout + 500)
+  end
+
+  @doc "Simulator-only: returns internal endpoint memory size, byte/frame counters, and last op/pin."
+  @spec sim_stats(GenServer.server(), timeout()) :: {:ok, map()} | {:error, term()}
+  def sim_stats(server, timeout \\ @default_timeout) do
+    case request(server, @service_sim, @sim_op_stats, <<>>, timeout) do
+      {:ok,
+       <<ep_bytes::16-little, rx_bytes::32-little, rx_frames::32-little, tx_frames::32-little,
+         last_op::8, last_pin::8>>} ->
+        {:ok,
+         %{
+           ep_bytes: ep_bytes,
+           rx_bytes: rx_bytes,
+           rx_frames: rx_frames,
+           tx_frames: tx_frames,
+           last_op: last_op,
+           last_pin: last_pin
+         }}
+
+      {:ok, other} ->
+        {:error, {:unexpected_reply, other}}
+
+      err ->
+        err
+    end
+  end
+
+  @doc "Simulator-only: returns pinMode and PWM duty for pins D9..D13."
+  @spec sim_pins(GenServer.server(), timeout()) :: {:ok, map()} | {:error, term()}
+  def sim_pins(server, timeout \\ @default_timeout) do
+    case request(server, @service_sim, @sim_op_pins, <<>>, timeout) do
+      {:ok, <<bin::binary-size(10)>>} ->
+        pins =
+          for {pin, idx} <- Enum.with_index(9..13), into: %{} do
+            <<mode::8, pwm::8>> = binary_part(bin, idx * 2, 2)
+            mode_label = case mode do
+              0 -> "INPUT"
+              1 -> "OUTPUT"
+              2 -> "PULLUP"
+              _ -> "UNKNOWN"
+            end
+            {Integer.to_string(pin), %{mode: mode_label, pwm: pwm}}
+          end
+
+        {:ok, pins}
+
+      {:ok, other} ->
+        {:error, {:unexpected_reply, other}}
+
+      err ->
+        err
+    end
+  end
+
+  @doc "Simulator-only: injects a 10-bit ADC value (0..1023) into channel `ch`."
+  @spec sim_adc_set(GenServer.server(), non_neg_integer(), non_neg_integer(), timeout()) ::
+          {:ok, non_neg_integer()} | {:error, term()}
+  def sim_adc_set(server, ch, raw, timeout \\ @default_timeout) when raw in 0..1023 do
+    case request(server, @service_sim, @sim_op_adc_set, <<ch::8, raw::16-little>>, timeout) do
+      {:ok, <<^ch::8, val::16-little>>} -> {:ok, val}
+      {:ok, other} -> {:error, {:unexpected_reply, other}}
+      err -> err
+    end
   end
 
   # ---------------------------------------------------------------------------

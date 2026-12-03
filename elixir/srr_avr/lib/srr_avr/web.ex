@@ -173,7 +173,25 @@ defmodule SrrAvr.Web do
         end
       end
 
-    json(200, %{ok: true, client: info, pong: pong, pins: pins, adc: adc})
+    sim =
+      with {:ok, stats} <- Client.sim_stats(client),
+           {:ok, sim_pins} <- Client.sim_pins(client) do
+        Map.put(stats, :pins, sim_pins)
+      else
+        _ -> nil
+      end
+
+    json(200, %{ok: true, client: info, pong: pong, pins: pins, adc: adc, sim: sim})
+  end
+
+  defp route("POST", "/api/sim/adc", q, client) do
+    with {:ok, ch} <- parse_int(q["ch"], 0..7),
+         {:ok, raw} <- parse_int(q["raw"], 0..1023),
+         {:ok, val} <- Client.sim_adc_set(client, ch, raw) do
+      json(200, %{ok: true, ch: ch, raw: val})
+    else
+      err -> json(400, %{ok: false, error: inspect(err)})
+    end
   end
 
   defp route("POST", "/api/pin_mode", q, client) do
@@ -312,8 +330,23 @@ defmodule SrrAvr.Web do
       </div>
 
       <div class="card">
-        <strong>ADC Channels (A0..A3, 10-bit 0..1023)</strong>
+        <div class="row">
+          <strong>ADC Channels (A0..A3, 10-bit 0..1023)</strong>
+          <div id="sim-adc-ctrl" style="display:none">
+            <span class="sub">Sim A0:</span>
+            <input type="range" id="sim-a0" min="0" max="1023" value="512" oninput="setSimAdc(0, this.value)" />
+          </div>
+        </div>
         <div id="adc"></div>
+      </div>
+
+      <div class="card" id="sim-card" style="display:none">
+        <div class="row" style="margin-bottom:8px">
+          <strong>AVR Simulator Internals (service_id=2)</strong>
+          <span class="pill" id="sim-ram">-</span>
+        </div>
+        <div class="sub" style="margin:0 0 8px" id="sim-counters">-</div>
+        <div class="row" id="sim-pins"></div>
       </div>
 
       <div class="card">
@@ -334,6 +367,10 @@ defmodule SrrAvr.Web do
         async function setPwm(pin, duty) {
           document.getElementById('pwm-val').textContent = duty;
           await post(`/api/pwm?pin=${pin}&duty=${duty}`);
+        }
+
+        async function setSimAdc(ch, raw) {
+          await post(`/api/sim/adc?ch=${ch}&raw=${raw}`);
         }
 
         async function crashClient() {
@@ -374,6 +411,28 @@ defmodule SrrAvr.Web do
               row.innerHTML = `<span>A${idx}</span><div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div><span>${val}</span>`;
               adcEl.appendChild(row);
             });
+
+            const simCard = document.getElementById('sim-card');
+            const simAdcCtrl = document.getElementById('sim-adc-ctrl');
+            if (d.sim) {
+              simCard.style.display = 'block';
+              simAdcCtrl.style.display = 'block';
+              document.getElementById('sim-ram').textContent = `endpoint: ${d.sim.ep_bytes} B`;
+              document.getElementById('sim-counters').textContent =
+                `rx_bytes=${d.sim.rx_bytes}  rx_frames=${d.sim.rx_frames}  tx_frames=${d.sim.tx_frames}  last_op=0x${d.sim.last_op.toString(16).padStart(2,'0')}  last_pin=${d.sim.last_pin}`;
+              const simPinsEl = document.getElementById('sim-pins');
+              simPinsEl.innerHTML = '';
+              Object.keys(d.sim.pins).sort((a,b) => Number(a)-Number(b)).forEach(pin => {
+                const p = d.sim.pins[pin];
+                const span = document.createElement('span');
+                span.className = 'pill';
+                span.textContent = `D${pin}: ${p.mode} pwm=${p.pwm}`;
+                simPinsEl.appendChild(span);
+              });
+            } else {
+              simCard.style.display = 'none';
+              simAdcCtrl.style.display = 'none';
+            }
           } catch (e) {
             document.getElementById('pong').textContent = 'OFFLINE';
           }

@@ -88,6 +88,16 @@ defmodule SrrAvrTest do
     {200, pwm_json} = http_req(port, "POST", "/api/pwm?pin=9&duty=128")
     assert JSON.decode!(pwm_json)["duty"] == 128
 
+    {200, adc_set_json} = http_req(port, "POST", "/api/sim/adc?ch=0&raw=888")
+    assert JSON.decode!(adc_set_json)["raw"] == 888
+
+    {200, sim_status_json} = http_req(port, "GET", "/api/status")
+    sim_status = JSON.decode!(sim_status_json)
+    assert hd(sim_status["adc"]) == 888
+    assert sim_status["sim"]["ep_bytes"] > 0
+    assert sim_status["sim"]["rx_frames"] > 0
+    assert sim_status["sim"]["pins"]["9"]["pwm"] == 128
+
     {200, _} = http_req(port, "POST", "/api/crash")
     Process.sleep(50)
 

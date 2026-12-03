@@ -12,6 +12,11 @@ TINY_FLAGS := -DSRR_TINY_SERVER_ONLY \
               -DSRR_TINY_MAX_SERVICES=1 \
               -DSRR_WIRE_ENCODE_BUF_SIZE=72
 
+SIM_FLAGS := -DSRR_TINY_SERVER_ONLY \
+             -DSRR_TINY_MAX_PAYLOAD=16 \
+             -DSRR_TINY_MAX_SERVICES=2 \
+             -DSRR_WIRE_ENCODE_BUF_SIZE=72
+
 FW_DIR := firmware/srr_avr_io/src
 
 .DEFAULT_GOAL := help
@@ -30,7 +35,7 @@ all: sim ## Build the host C simulator
 
 $(SIM_BIN): sim/avr_sim.c $(FW_DIR)/io_service.c $(FW_DIR)/srr/srr_tiny.c $(FW_DIR)/srr/srr_wire.c
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(TINY_FLAGS) -I$(FW_DIR) $^ -o $@
+	$(CC) $(CFLAGS) $(SIM_FLAGS) -I$(FW_DIR) $^ -o $@
 
 sim: $(SIM_BIN) ## Build POSIX C simulator (build/avr_sim)
 
