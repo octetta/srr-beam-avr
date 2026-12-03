@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elixir on the Edge of 2 KB RAM — srr-beam-avr</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/theme/black.css" />
+  <style>
+    .reveal { font-size: 32px; }
+    .reveal h1, .reveal h2, .reveal h3 { text-transform: none; }
+    .reveal h1 { font-size: 2.0em; }
+    .reveal h2 { font-size: 1.45em; color: #a371f7; }
+    .reveal pre { font-size: 0.56em; width: 96%; }
+    .reveal table { font-size: 0.72em; margin: 0 auto; }
+    .reveal .muted { color: #8b949e; font-size: 0.75em; }
+    .reveal .pill { display: inline-block; padding: 4px 12px; border: 1px solid #a371f7; border-radius: 999px; font-size: 0.65em; color: #d2a8ff; }
+    .reveal .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; text-align: left; }
+    .reveal .box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px 18px; font-size: 0.78em; }
+  </style>
+</head>
+<body>
+<div class="reveal">
+  <div class="slides">
+
+    <section>
+      <span class="pill">ElixirConf.eu</span>
+      <h1>Elixir Meets 2 KB of SRAM</h1>
+      <p>Controlling 8-bit AVR Arduino (and friends) with <strong>SRR Wire</strong> &amp; zero-dependency OTP</p>
+      <p class="muted">Joseph Stewart &middot; github.com/octetta/srr-beam-avr</p>
+      <aside class="notes">
+        Start with the 30-second SID audio hook before this slide or right after introducing yourself: run `make sid-hook` (against P1 SIDcog or `make sid-emu`).
+      </aside>
+    </section>
+
+    <section>
+      <h2>Wait — What Was That Sound?</h2>
+      <div class="box">
+        <p>Elixir just sent a <strong>32-byte SRR Wire frame</strong> over serial/UDP to trigger a 3-voice SID arpeggio &amp; chord.</p>
+        <pre><code class="language-bash">$ make sid-hook   # Parallax P1 SIDcog or lux/sid_emu</code></pre>
+      </div>
+      <p style="margin-top: 24px;">Now let's strip away the audio DSP and inspect <em>every byte</em> on a $3 <strong>ATmega328P</strong>.</p>
+      <aside class="notes">
+        Pivot at ~0:45: same 32-byte wire protocol, now on the smallest target in the room.
+      </aside>
+    </section>
+
+    <section>
+      <h2>The 8-Bit Constraint (ATmega328P)</h2>
+      <div class="cols">
+        <div class="box">
+          <h3>Hardware Reality</h3>
+          <ul>
+            <li><strong>2 KB SRAM</strong> (statics + stack + Serial)</li>
+            <li><strong>32 KB Flash</strong></li>
+            <li>16 MHz, no OS, no heap safety net</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Usual Mistakes</h3>
+          <ul>
+            <li>Ad-hoc ASCII parsers (fragile, slow)</li>
+            <li>JSON / Protobuf (too big)</li>
+            <li>Big stack buffers (silent corruption!)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>SRR: Send / Receive / Reply (+ Pulse)</h2>
+      <p>Minimal QNX-inspired message passing, extended to serial &amp; UDP:</p>
+      <pre><code>[ 32-byte LE Header ] + [ Payload (0..16 B) ] + [ CRC-16-CCITT (2 B) ]
+                                |
+                          COBS + 0x00 Delimiter</code></pre>
+      <ul>
+        <li><strong>REQUEST &rarr; REPLY / ERROR</strong>: correlated by 64-bit <code>trans_id</code></li>
+        <li><strong>PULSE</strong>: fire-and-forget (great for GPIO triggers)</li>
+        <li><strong>Zero heap</strong> on AVR via <code>srr_tiny</code></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Measured AVR Footprint (<code>ATmega328P</code>)</h2>
+      <table>
+        <thead>
+          <tr><th>Profile</th><th>Static RAM</th><th>Encode Stack</th><th>Flash (<code>srr</code>)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Default (32B payload, 4 svcs)</td><td>~335 B</td><td>~72 B</td><td>~4.0 KB</td></tr>
+          <tr><td><strong>Server-only (16B, 1 svc)</strong></td><td><strong>~150 B</strong></td><td><strong>~72 B</strong></td><td><strong>~2.8 KB</strong></td></tr>
+        </tbody>
+      </table>
+      <p class="muted" style="margin-top: 18px;">
+        Catching a hidden 1 KB stack buffer in <code>srr_wire_encode_frame()</code> made ATmega328P safe.
+      </p>
+    </section>
+
+    <section>
+      <h2>Live Demo: One Protocol, Zero Frameworks</h2>
+      <pre><code class="language-bash">$ make web          # POSIX C avr_sim (exact same io_service.c + srr_tiny.c)
+$ make web-serial   # Real Arduino Uno / Nano over /dev/ttyACM0</code></pre>
+      <div class="box" style="margin-top: 16px;">
+        <ul>
+          <li>Toggle GPIO <code>D9..D13</code> &amp; fire-and-forget <code>PULSE</code></li>
+          <li>Sweep <code>PWM D9</code> &amp; animate <code>Sine A0</code> (<code>service_id=2</code>)</li>
+          <li>Click <strong>Kill Client</strong> &rarr; watch <code>SrrAvr.Supervisor</code> recover with a new BEAM PID</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>Why Elixir + Small C Works So Well</h2>
+      <div class="cols">
+        <div class="box">
+          <h3>Elixir / OTP</h3>
+          <ul>
+            <li>Binary pattern matching (<code>&lt;&lt;magic::32-little, ...&gt;&gt;</code>)</li>
+            <li><code>GenServer</code> correlates <code>trans_id</code> &amp; timeouts</li>
+            <li><code>:one_for_one</code> isolates serial/port crashes</li>
+            <li>Pure <code>:gen_tcp</code> Web UI (0 Hex deps!)</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>AVR C99</h3>
+          <ul>
+            <li>Canonical Arduino SDK (<code>pinMode</code>, <code>analogRead</code>)</li>
+            <li><code>srr_io_handler</code> is ~90 lines of C</li>
+            <li>Zero <code>malloc</code>, deterministic RAM</li>
+            <li>Host-testable via <code>avr_sim</code> + <code>ExUnit</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Throughput &amp; Tradeoffs</h2>
+      <ul>
+        <li><strong>115200 baud</strong> &rarr; ~7 ms round-trip (~100–150 ops/s)</li>
+        <li>Great for <strong>knobs, relays, sensors, LEDs, triggers</strong></li>
+        <li>Not for raw audio streaming — use SRR for control, a dedicated path for data</li>
+        <li>Swap <code>socat</code> for <code>Circuits.UART</code> in production</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Try It Yourself</h2>
+      <pre><code class="language-bash">git clone https://github.com/octetta/srr-beam-avr
+cd srr-beam-avr
+make test   # builds C simulator + runs 6 ExUnit tests
+make web    # opens http://localhost:4000 (Live Control + Code Tabs)</code></pre>
+      <p class="muted" style="margin-top: 20px;">
+        MIT Licensed &middot; <code>github.com/octetta/srr</code> &middot; Questions?
+      </p>
+    </section>
+
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.js"></script>
+<script>
+  Reveal.initialize({ hash: true, slideNumber: true });
+</script>
+</body>
+</html>

@@ -21,7 +21,7 @@ FW_DIR := firmware/srr_avr_io/src
 
 .DEFAULT_GOAL := help
 
-.PHONY: help all sim test web web-serial sid-hook sid-emu setup-avr arduino-build arduino-upload sync-srr clean
+.PHONY: help all sim test web web-serial sid-hook sid-emu slides setup-avr arduino-build arduino-upload sync-srr clean
 
 help: ## Show all Makefile targets, tests, and toolchain setup
 	@echo "srr-beam-avr — AVR Arduino (srr_tiny) + Elixir/BEAM Wire"
@@ -53,6 +53,9 @@ sid-hook: ## Play 30s SID opener arpeggio/chord (UDP 127.0.0.1:5555 or SID_SERIA
 
 sid-emu: ## Launch ../lux/build/sid_emu audio backend on UDP 5555 (stage backup for P1 SIDcog)
 	../lux/build/sid_emu --port 5555
+
+slides: ## Serve reveal.js presentation slides on http://localhost:8080
+	python3 -m http.server 8080 --directory slides
 
 setup-avr: ## Install mise tools (elixir, erlang, arduino-cli) and arduino:avr core (avr-gcc + SDK)
 	mise install

@@ -1,8 +1,8 @@
-# srr-beam-avr
+# srr-beam-avr (`v0.1.0`)
 
 **Controlling an 8-bit AVR Arduino (GPIO / ADC / PWM) from Elixir/BEAM over SRR Wire** — built for an **ElixirConf.eu** presentation.
 
-Instead of inventing a one-off ad-hoc serial parser or shipping heavy RPC frameworks to an ATmega328P (2 KB SRAM / 32 KB Flash), the Arduino runs the zero-heap [`srr_tiny`](https://github.com/octetta/srr) server using the canonical Arduino SDK (`Arduino.h`, `Serial`, `pinMode`, `digitalWrite`, `digitalRead`, `analogRead`, `analogWrite`), and Elixir talks to it over **SRR Wire v1** (`32`-byte little-endian header + payload + `CRC-16-CCITT` + `COBS` + `0x00` delimiter).
+Instead of inventing an ad-hoc ASCII serial parser or shipping heavy RPC frameworks to an ATmega328P (2 KB SRAM / 32 KB Flash), the Arduino runs the zero-heap [`srr_tiny`](https://github.com/octetta/srr) server using the canonical Arduino SDK (`Arduino.h`, `Serial`, `pinMode`, `digitalWrite`, `digitalRead`, `analogRead`, `analogWrite`), and Elixir talks to it over **SRR Wire v1** (`32`-byte little-endian header + payload + `CRC-16-CCITT` + `COBS` + `0x00` delimiter) with **zero Hex dependencies**.
 
 ---
 
@@ -12,9 +12,9 @@ Instead of inventing a one-off ad-hoc serial parser or shipping heavy RPC framew
 +-----------------------------------+          USB / UART (115200 baud)          +-----------------------------------+
 |  Elixir / OTP (BEAM)              |   COBS + CRC-16-CCITT + 32B SRR Header     |  AVR Arduino (ATmega328P)         |
 |                                   |  =======================================>  |                                   |
-|  SrrAvr.Client (GenServer)        |   SRR_WIRE_REQUEST / SRR_WIRE_PULSE        |  srr_avr_io.ino                   |
-|  SrrAvr.Wire   (pure Elixir)      |  <=======================================  |  srr_tiny + io_service (C99)      |
-|                                   |   SRR_WIRE_REPLY / SRR_WIRE_ERROR          |  Arduino SDK (GPIO / ADC / PWM)   |
+|  SrrAvr.Supervisor (:one_for_one) |   SRR_WIRE_REQUEST / SRR_WIRE_PULSE        |  srr_avr_io.ino                   |
+|   |- SrrAvr.Client (GenServer)    |  <=======================================  |  srr_tiny + io_service (C99)      |
+|   `- SrrAvr.Web    (:gen_tcp UI)  |   SRR_WIRE_REPLY / SRR_WIRE_ERROR          |  Arduino SDK (GPIO / ADC / PWM)   |
 +-----------------------------------+                                            +-----------------------------------+
 ```
 
@@ -40,10 +40,30 @@ Instead of inventing a one-off ad-hoc serial parser or shipping heavy RPC framew
 
 ## Quick Start (No Hardware Needed — Offline Simulator)
 
-The POSIX simulator (`sim/avr_sim.c`) compiles the **exact same** `io_service.c`, `srr_tiny.c`, and `srr_wire.c` used by the Arduino sketch:
+The POSIX simulator (`sim/avr_sim.c`) compiles the **exact same** `io_service.c`, `srr_tiny.c`, and `srr_wire.c` used by the Arduino sketch, plus a simulator-only inspection service (`service_id = 2`):
 
 ```bash
 make test
+```
+
+### Zero-Dependency Web UI (`:gen_tcp` + OTP Supervisor)
+
+Start the live control panel (Saša Jurić style — pure `:gen_tcp`, single HTML/JS page, no Phoenix/npm):
+
+```bash
+make web
+# Open http://localhost:4000
+```
+
+Features in the Web UI:
+- **Live Control** tab: GPIO toggles (`D9..D13`), `SRR_WIRE_PULSE`, `PWM D9` slider, `ADC` bars (`A0..A3`), **Sim A0** slider + **Sine A0** animated wave, **AVR Simulator Internals** (`ep_bytes`, `rx_bytes`, `rx_frames`, `tx_frames`, per-pin mode/PWM), and **Kill Client** to demonstrate `:one_for_one` OTP supervision recovery live.
+- **Code Tabs**: Clickable syntax-highlighted tabs reading the live C and Elixir source files (`srr_avr_io.ino`, `io_service.c`, `hal_avr.cpp`, `srr_tiny.c`, `srr_wire.c`, `wire.ex`, `client.ex`, `supervisor.ex`, `web.ex`) with exact line/byte counts.
+- **Light / Dark Mode** toggle (persisted in `localStorage`).
+
+Or point the exact same UI at a real flashed Arduino:
+
+```bash
+make web-serial PORT=/dev/ttyACM0
 ```
 
 Run an interactive IEx demo against the simulator:
@@ -59,55 +79,16 @@ SrrAvr.demo()
 # => {:ok, %{pong: "PONG", adc0: 512}}
 ```
 
-### Zero-Dependency Web UI (`:gen_tcp` + OTP Supervisor)
-
-Start the live control panel (Saša Jurić style — pure `:gen_tcp`, single HTML/JS page, no Phoenix/npm):
-
-```bash
-make web
-# Open http://localhost:4000
-```
-
-Or point the exact same UI at a flashed Arduino:
-
-```bash
-make web-serial PORT=/dev/ttyACM0
-```
-
-The UI displays the live `SrrAvr.Client` BEAM PID, GPIO toggles (`D9..D13`), `SRR_WIRE_PULSE`, `PWM` slider (`D9`), `ADC` bars (`A0..A3`), and a **"Kill Client"** button to demonstrate `:one_for_one` OTP supervision recovery live.
-
 ---
 
-## Flashing a Real AVR Arduino (Uno / Nano)
-
-### Arduino IDE
-1. Open [`firmware/srr_avr_io/srr_avr_io.ino`](firmware/srr_avr_io/srr_avr_io.ino).
-2. Select **Arduino Uno** (or **Arduino Nano**) and your serial port.
-3. Click **Upload**.
-
-### `arduino-cli` (with server-only RAM/Flash flags)
-```bash
-make arduino-build
-arduino-cli upload -p /dev/ttyACM0 --fqbn arduino:avr:uno firmware/srr_avr_io
-```
-
-Then connect from Elixir (requires `socat` on Linux/macOS, or swap `open_port/1` in `SrrAvr.Client` for `Circuits.UART`):
-
-```elixir
-{:ok, avr} = SrrAvr.Client.start_link(transport: {:serial, "/dev/ttyACM0", 115_200})
-{:ok, "PONG"} = SrrAvr.Client.ping(avr)
-:ok = SrrAvr.Client.pin_mode(avr, 13, :output)
-:ok = SrrAvr.Client.gpio_pulse(avr, 13, 1)
-{:ok, raw} = SrrAvr.Client.adc_read(avr, 0)
-```
-
----
-
-## Keeping Vendored `srr` in Sync
+## Presentation Slides (`reveal.js`)
 
 ```bash
-make sync-srr
+make slides
+# Open http://localhost:8080
 ```
+
+Slides live in [`slides/index.html`](slides/index.html) (press `S` in `reveal.js` for speaker notes).
 
 ---
 
@@ -126,3 +107,49 @@ Play a 3-voice C64-style SID arpeggio & chord from Elixir over SRR Wire (`servic
   # Terminal 2:
   make sid-hook
   ```
+
+---
+
+## Flashing a Real AVR Arduino (Uno / Nano)
+
+### Toolchain Setup (`mise` + `arduino-cli`)
+```bash
+make setup-avr
+```
+
+### Arduino IDE
+1. Open [`firmware/srr_avr_io/srr_avr_io.ino`](firmware/srr_avr_io/srr_avr_io.ino).
+2. Select **Arduino Uno** (or **Arduino Nano**) and your serial port.
+3. Click **Upload**.
+
+### `arduino-cli` (with server-only RAM/Flash flags)
+```bash
+make arduino-build
+make arduino-upload PORT=/dev/ttyACM0
+```
+
+Connecting from Elixir over serial uses `socat` on Linux/macOS (or swap `open_port/1` in [`client.ex`](elixir/srr_avr/lib/srr_avr/client.ex) for `Circuits.UART`):
+
+```elixir
+{:ok, avr} = SrrAvr.Client.start_link(transport: {:serial, "/dev/ttyACM0", 115_200})
+{:ok, "PONG"} = SrrAvr.Client.ping(avr)
+:ok = SrrAvr.Client.pin_mode(avr, 13, :output)
+:ok = SrrAvr.Client.gpio_pulse(avr, 13, 1)
+{:ok, raw} = SrrAvr.Client.adc_read(avr, 0)
+```
+
+---
+
+## Keeping Vendored `srr` in Sync
+
+Vendored without git submodules in [`firmware/srr_avr_io/src/srr/`](firmware/srr_avr_io/src/srr/) (pinned in [`SRR_REV`](firmware/srr_avr_io/src/srr/SRR_REV)):
+
+```bash
+make sync-srr
+```
+
+---
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
