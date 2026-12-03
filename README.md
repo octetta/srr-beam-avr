@@ -108,3 +108,21 @@ Then connect from Elixir (requires `socat` on Linux/macOS, or swap `open_port/1`
 ```bash
 make sync-srr
 ```
+
+---
+
+## 30-Second SID Audio Opener (ElixirConf.eu Hook)
+
+Play a 3-voice C64-style SID arpeggio & chord from Elixir over SRR Wire (`service_id = 0x0050`):
+
+- **Against Parallax P1 (`SIDcog` + `srr_p1` over USB serial):**
+  ```bash
+  SID_SERIAL=/dev/ttyUSB0 make sid-hook
+  ```
+- **Against `../lux/build/sid_emu` audio simulator (stage-safe backup):**
+  ```bash
+  # Terminal 1:
+  make sid-emu
+  # Terminal 2:
+  make sid-hook
+  ```

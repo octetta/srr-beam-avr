@@ -102,22 +102,59 @@ defmodule SrrAvr.Wire do
     end
   end
 
+  @doc "Encodes the 32-byte little-endian SRR Wire v1 header."
+  @spec encode_header(atom(), non_neg_integer(), non_neg_integer(), non_neg_integer(), non_neg_integer(), keyword()) ::
+          binary()
+  def encode_header(msg_type, service_id, operation_id, trans_id, payload_len, opts \\ []) do
+    type_code = Map.fetch!(@msg_types, msg_type)
+    flags = Keyword.get(opts, :flags, 0)
+    session_id = Keyword.get(opts, :session_id, 1)
+
+    <<@magic::32-little, @version::16-little, type_code::16-little, flags::16-little,
+      service_id::16-little, operation_id::16-little, 0::16-little, session_id::32-little,
+      trans_id::64-little, payload_len::32-little>>
+  end
+
+  @doc "Encodes a raw UDP datagram (32B header + payload, no COBS/CRC)."
+  @spec encode_udp_datagram(atom(), non_neg_integer(), non_neg_integer(), non_neg_integer(), binary(), keyword()) ::
+          binary()
+  def encode_udp_datagram(msg_type, service_id, operation_id, trans_id, payload \\ <<>>, opts \\ [])
+      when is_binary(payload) do
+    encode_header(msg_type, service_id, operation_id, trans_id, byte_size(payload), opts) <> payload
+  end
+
+  @doc "Decodes a raw UDP datagram (32B header + payload)."
+  @spec decode_udp_datagram(binary()) :: {:ok, map()} | {:error, term()}
+  def decode_udp_datagram(<<@magic::32-little, @version::16-little, type_code::16-little, flags::16-little,
+                            service_id::16-little, operation_id::16-little, _reserved::16-little,
+                            session_id::32-little, trans_id::64-little, payload_len::32-little,
+                            payload::binary>>) do
+    if byte_size(payload) >= payload_len do
+      <<data::binary-size(^payload_len), _rest::binary>> = payload
+
+      {:ok,
+       %{
+         type: Map.get(@msg_names, type_code, {:unknown, type_code}),
+         flags: flags,
+         service_id: service_id,
+         operation_id: operation_id,
+         session_id: session_id,
+         trans_id: trans_id,
+         payload: data
+       }}
+    else
+      {:error, :length_mismatch}
+    end
+  end
+
+  def decode_udp_datagram(_), do: {:error, :bad_header}
+
   @doc "Encodes a complete COBS-framed SRR Wire v1 packet with trailing 0x00 delimiter."
   @spec encode_frame(atom(), non_neg_integer(), non_neg_integer(), non_neg_integer(), binary(), keyword()) ::
           binary()
   def encode_frame(msg_type, service_id, operation_id, trans_id, payload \\ <<>>, opts \\ [])
       when is_binary(payload) do
-    type_code = Map.fetch!(@msg_types, msg_type)
-    flags = Keyword.get(opts, :flags, 0)
-    session_id = Keyword.get(opts, :session_id, 1)
-    payload_len = byte_size(payload)
-
-    header =
-      <<@magic::32-little, @version::16-little, type_code::16-little, flags::16-little,
-        service_id::16-little, operation_id::16-little, 0::16-little, session_id::32-little,
-        trans_id::64-little, payload_len::32-little>>
-
-    body = header <> payload
+    body = encode_udp_datagram(msg_type, service_id, operation_id, trans_id, payload, opts)
     crc = crc16(body)
     raw = body <> <<crc::16-little>>
     cobs_encode(raw) <> <<0>>

@@ -116,6 +116,36 @@ defmodule SrrAvrTest do
     Supervisor.stop(sup)
   end
 
+  test "SidHook sends valid SRR_SVC_SID (0x0050) UDP datagrams" do
+    {:ok, srv} = :gen_udp.open(0, [:binary, active: false])
+    {:ok, port} = :inet.port(srv)
+
+    task =
+      Task.async(fn ->
+        SrrAvr.SidHook.play(transport: {:udp, {127, 0, 0, 1}, port}, step_ms: 1, notes: [60, 64])
+      end)
+
+    frames = collect_udp_frames(srv, [])
+    assert :ok = Task.await(task, 5_000)
+    :gen_udp.close(srv)
+
+    assert length(frames) >= 10
+    assert Enum.all?(frames, &(&1.service_id == 0x0050))
+    assert Enum.any?(frames, &(&1.operation_id == 0x0006))
+    assert Enum.any?(frames, &(&1.operation_id == 0x0004))
+  end
+
+  defp collect_udp_frames(srv, acc) do
+    case :gen_udp.recv(srv, 0, 200) do
+      {:ok, {_ip, _port, bin}} ->
+        {:ok, frame} = Wire.decode_udp_datagram(bin)
+        collect_udp_frames(srv, [frame | acc])
+
+      {:error, :timeout} ->
+        Enum.reverse(acc)
+    end
+  end
+
   defp http_req(port, method, path) do
     {:ok, sock} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
     :ok = :gen_tcp.send(sock, "#{method} #{path} HTTP/1.1\r\nHost: localhost\r\n\r\n")
