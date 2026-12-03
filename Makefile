@@ -2,6 +2,10 @@ CC      ?= cc
 CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -Werror -pedantic
 SIM_BIN := build/avr_sim
 
+# Arduino CLI settings (override via `make arduino-upload FQBN=arduino:avr:nano PORT=/dev/ttyUSB0`)
+FQBN    ?= arduino:avr:uno
+PORT    ?= /dev/ttyACM0
+
 # Server-only AVR Tiny configuration (~150 B static RAM, 72 B encode stack)
 TINY_FLAGS := -DSRR_TINY_SERVER_ONLY \
               -DSRR_TINY_MAX_PAYLOAD=16 \
@@ -10,27 +14,44 @@ TINY_FLAGS := -DSRR_TINY_SERVER_ONLY \
 
 FW_DIR := firmware/srr_avr_io/src
 
-.PHONY: all sim test sync-srr arduino-build clean
+.DEFAULT_GOAL := help
 
-all: sim
+.PHONY: help all sim test setup-avr arduino-build arduino-upload sync-srr clean
+
+help: ## Show all Makefile targets, tests, and toolchain setup
+	@echo "srr-beam-avr — AVR Arduino (srr_tiny) + Elixir/BEAM Wire"
+	@echo ""
+	@echo "Usage: make <target> [FQBN=arduino:avr:uno] [PORT=/dev/ttyACM0]"
+	@echo ""
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+all: sim ## Build the host C simulator
 
 $(SIM_BIN): sim/avr_sim.c $(FW_DIR)/io_service.c $(FW_DIR)/srr/srr_tiny.c $(FW_DIR)/srr/srr_wire.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(TINY_FLAGS) -I$(FW_DIR) $^ -o $@
 
-sim: $(SIM_BIN)
+sim: $(SIM_BIN) ## Build POSIX C simulator (build/avr_sim)
 
-test: sim
+test: sim ## Build simulator and run Elixir ExUnit + E2E tests
 	cd elixir/srr_avr && mix test
 
-sync-srr:
-	./scripts/sync_srr.sh ../srr
+setup-avr: ## Install arduino-cli via mise and the arduino:avr core (avr-gcc + SDK)
+	mise use -g arduino-cli@latest
+	arduino-cli core update-index
+	arduino-cli core install arduino:avr
 
-# Optional: compile the canonical Arduino SDK sketch with arduino-cli (Uno / Nano)
-arduino-build:
-	arduino-cli compile --fqbn arduino:avr:uno \
+arduino-build: ## Compile canonical Arduino sketch with avr-gcc (server-only tiny flags)
+	arduino-cli compile --fqbn $(FQBN) \
 		--build-property "build.extra_flags=$(TINY_FLAGS)" \
 		firmware/srr_avr_io
 
-clean:
+arduino-upload: arduino-build ## Compile and flash Arduino sketch to $(PORT)
+	arduino-cli upload -p $(PORT) --fqbn $(FQBN) firmware/srr_avr_io
+
+sync-srr: ## Sync vendored srr_wire & srr_tiny from ../srr
+	./scripts/sync_srr.sh ../srr
+
+clean: ## Remove build artifacts (build/ and elixir/srr_avr/_build/)
 	rm -rf build elixir/srr_avr/_build
