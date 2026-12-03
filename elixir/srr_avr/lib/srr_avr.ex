@@ -36,6 +36,14 @@ defmodule SrrAvr do
   end
 
   @doc """
+  Starts the supervised AVR Client + Web UI and blocks forever (for `mix run`).
+  """
+  def run_web(opts \\ []) do
+    {:ok, _sup} = start_web(opts)
+    Process.sleep(:infinity)
+  end
+
+  @doc """
   Interactive conference demo helper: blinks pin 13, reads ADC0, and sweeps PWM on pin 9.
   """
   def demo(opts \\ []) do
