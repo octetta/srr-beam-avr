@@ -49,26 +49,26 @@
     <section>
       <h2>What Is SRR?</h2>
       <p><strong>Send / Receive / Reply</strong> &mdash; inspired by QNX SRR (clean-room C99/Elixir, zero QNX code) with compact wire extensions.</p>
-      <div class="cols" style="margin-top: 12px;">
+      <div class="cols" style="margin-top: 10px;">
         <div class="box">
-          <h3>The Transaction</h3>
+          <h3>The 3 Phases (+ Pulse)</h3>
           <pre><code>Client                       Server
-  |--- REQUEST (tid, op) ----&gt;|  Send (blocks)
-  |                           |  Receive &amp; handle
-  |&lt;-- REPLY / ERROR (tid) ---|  Reply (unblocks)
+  |--- REQUEST (tid, op) ----&gt;|  1. Send (waits on tid)
+  |                           |  2. Receive &amp; do work
+  |&lt;-- REPLY / ERROR (tid) ---|  3. Reply (completes)
   |--- PULSE (fire &amp; forget)-&gt;|  Optional 1-way</code></pre>
         </div>
         <div class="box">
-          <h3>Elixir Mental Model</h3>
+          <h3>Why Break It Into Send / Receive / Reply?</h3>
           <ul>
-            <li><code>REQUEST / REPLY</code> &harr; <code>GenServer.call/3</code> (sync, matched by <code>tid</code>)</li>
-            <li><code>PULSE</code> &harr; <code>GenServer.cast/2</code> (1-way, no reply, no block &mdash; triggers/ticks)</li>
-            <li>Requests &amp; pulses can <strong>interleave</strong> on the wire; <code>tid</code> correlates out-of-order replies.</li>
+            <li><strong>Built-in backpressure:</strong> waiting on <code>Reply</code> stops a fast host from flooding 2 KB SRAM.</li>
+            <li><strong>Server controls timing:</strong> <code>Receive</code> first, <code>Reply</code> only after hardware finishes (e.g. 110 &micro;s ADC) or reject with <code>ERROR</code>.</li>
+            <li><strong><code>PULSE</code> escape hatch:</strong> skip <code>Reply</code> for fire-and-forget triggers; requests &amp; pulses <strong>interleave</strong> via <code>tid</code>.</li>
           </ul>
         </div>
       </div>
       <div class="reader-note">
-        <strong>Why it clicks in Elixir:</strong> SRR brings <code>GenServer.call</code> and <code>GenServer.cast</code> semantics across any byte stream (UART, USB CDC, UDP, or pipes) using one small C99 core that runs everywhere from 8-bit AVR up to Linux.
+        <strong>Why 3 explicit phases?</strong> Unlike raw serial writes or one-way queues, separating <em>Send</em>, <em>Receive</em>, and <em>Reply</em> gives automatic flow control (no buffer overruns on the AVR), lets the server reply only once I/O completes (or fail cleanly with <code>ERROR</code>), and maps 1:1 to Elixir's <code>GenServer.call/3</code> (with <code>PULSE</code> as <code>GenServer.cast/2</code>).
       </div>
       <aside class="notes">
         SRR gives an Elixir developer GenServer.call/cast semantics across a raw UART, socket, or pipe.
