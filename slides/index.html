@@ -139,25 +139,43 @@
 
     <section>
       <h2>SRR Wire: Full &amp; Compact Profiles</h2>
-      <div class="cols">
-        <div class="box">
-          <h3>Full Header (32 B, byte 0 = <code>0x31</code>)</h3>
-          <pre><code>magic(4) ver(2) type(2) flags(2)
-svc(2)   op(2)  rsv(2)  session(4)
-trans_id(8)     payload_len(4)</code></pre>
-          <p class="muted" style="margin:4px 0 0">General-purpose: 64-bit tid, 16-bit IDs, session tracking, 4 GB length.</p>
-        </div>
-        <div class="box">
-          <h3>Compact Header (4 B, byte 0 = <code>0xA1..0xA7</code>)</h3>
-          <pre><code>[0xA0|type](1) svc(1) op(1) tid[7:0](1)</code></pre>
-          <p class="muted" style="margin:4px 0 0">Drops constants, <code>session</code> (per-link), &amp; <code>len</code> (from frame size). <code>ERROR</code> code in 1 B payload.</p>
-        </div>
+      <div class="box" style="padding: 10px 14px;">
+        <svg viewBox="0 0 1100 185" width="100%" style="display:block; font-family: ui-monospace, monospace;">
+          <!-- Full 32B header + payload + CRC (scale: 25px per byte; 36 bytes = 900px) -->
+          <text x="0" y="20" fill="#e6edf3" font-size="16" font-weight="700">Full (32 B hdr + payload + 2 B CRC)</text>
+          <g transform="translate(0, 30)" font-size="12" text-anchor="middle" fill="#e6edf3">
+            <rect x="0"   y="0" width="100" height="36" fill="#30363d" stroke="#58a6ff"/><text x="50"  y="22">magic 4</text>
+            <rect x="100" y="0" width="50"  height="36" fill="#30363d" stroke="#58a6ff"/><text x="125" y="22">ver 2</text>
+            <rect x="150" y="0" width="50"  height="36" fill="#1f6feb" stroke="#79c0ff"/><text x="175" y="22">type 2</text>
+            <rect x="200" y="0" width="50"  height="36" fill="#30363d" stroke="#58a6ff"/><text x="225" y="22">flg 2</text>
+            <rect x="250" y="0" width="50"  height="36" fill="#1f6feb" stroke="#79c0ff"/><text x="275" y="22">svc 2</text>
+            <rect x="300" y="0" width="50"  height="36" fill="#1f6feb" stroke="#79c0ff"/><text x="325" y="22">op 2</text>
+            <rect x="350" y="0" width="50"  height="36" fill="#30363d" stroke="#58a6ff"/><text x="375" y="22">rsv 2</text>
+            <rect x="400" y="0" width="100" height="36" fill="#30363d" stroke="#58a6ff"/><text x="450" y="22">session 4</text>
+            <rect x="500" y="0" width="200" height="36" fill="#1f6feb" stroke="#79c0ff"/><text x="600" y="22">trans_id 8</text>
+            <rect x="700" y="0" width="100" height="36" fill="#30363d" stroke="#58a6ff"/><text x="750" y="22">len 4</text>
+            <rect x="800" y="0" width="140" height="36" fill="#238636" stroke="#3fb950"/><text x="870" y="22">payload (0..N)</text>
+            <rect x="940" y="0" width="60"  height="36" fill="#6e40c9" stroke="#a371f7"/><text x="970" y="22">CRC 2</text>
+          </g>
+
+          <!-- Compact 4B header + payload + CRC (same 25px/byte scale!) -->
+          <text x="0" y="108" fill="#d2a8ff" font-size="16" font-weight="700">Compact (4 B hdr + payload + 2 B CRC) &mdash; same scale</text>
+          <g transform="translate(0, 118)" font-size="12" text-anchor="middle" fill="#e6edf3">
+            <rect x="0"   y="0" width="38"  height="36" fill="#8957e5" stroke="#d2a8ff"/><text x="19"  y="22">A|t</text>
+            <rect x="38"  y="0" width="31"  height="36" fill="#1f6feb" stroke="#79c0ff"/><text x="53"  y="22">svc</text>
+            <rect x="69"  y="0" width="31"  height="36" fill="#1f6feb" stroke="#79c0ff"/><text x="84"  y="22">op</text>
+            <rect x="100" y="0" width="31"  height="36" fill="#1f6feb" stroke="#79c0ff"/><text x="115" y="22">tid</text>
+            <rect x="131" y="0" width="140" height="36" fill="#238636" stroke="#3fb950"/><text x="201" y="22">payload (0..16)</text>
+            <rect x="271" y="0" width="60"  height="36" fill="#6e40c9" stroke="#a371f7"/><text x="301" y="22">CRC 2</text>
+            <text x="350" y="23" text-anchor="start" fill="#8b949e" font-size="13">&larr; 28 header bytes dropped (COBS + 0x00 wraps either)</text>
+          </g>
+        </svg>
       </div>
       <div class="box" style="margin-top: 10px;">
         <ul>
           <li><strong>Payload:</strong> opaque <code>0..N</code> bytes (AVR server-only caps at <code>16 B</code>, e.g. <code>GPIO_WRITE = &lt;&lt;pin, val&gt;&gt;</code>).</li>
-          <li><strong>Framing:</strong> both wrap <code>[header][payload][CRC-16]</code> in <strong>COBS + <code>0x00</code></strong>; server replies in the request's profile.</li>
-          <li><strong>Widening:</strong> host widens 8-bit <code>tid</code> via a 128-slot pending window.</li>
+          <li><strong>Discrimination:</strong> byte 0 is <code>0x31</code> (full) vs <code>0xA1..0xA7</code> (compact); server replies in the request's profile.</li>
+          <li><strong>Compact specifics:</strong> host widens 8-bit <code>tid</code> via a 128-slot window; <code>ERROR</code> puts its 8-bit code in a 1 B payload.</li>
         </ul>
       </div>
       <aside class="notes">
