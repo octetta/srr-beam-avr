@@ -7,19 +7,19 @@
   <link rel="stylesheet" href="vendor/reveal.js/reveal.css" />
   <link rel="stylesheet" href="vendor/reveal.js/theme/black.css" />
   <style>
-    .reveal { font-size: 28px; }
+    .reveal { font-size: 27px; }
     .reveal h1, .reveal h2, .reveal h3 { text-transform: none; }
     .reveal h1 { font-size: 1.9em; }
-    .reveal h2 { font-size: 1.35em; color: #a371f7; margin-bottom: 16px; }
-    .reveal pre { font-size: 0.54em; width: 96%; margin: 12px auto; }
-    .reveal table { font-size: 0.66em; margin: 0 auto; }
-    .reveal th, .reveal td { padding: 6px 12px; }
-    .reveal .muted { color: #8b949e; font-size: 0.7em; }
+    .reveal h2 { font-size: 1.32em; color: #a371f7; margin-bottom: 14px; }
+    .reveal pre { font-size: 0.54em; width: 96%; margin: 10px auto; }
+    .reveal table { font-size: 0.64em; margin: 0 auto; }
+    .reveal th, .reveal td { padding: 5px 10px; }
+    .reveal .muted { color: #8b949e; font-size: 0.68em; }
     .reveal .pill { display: inline-block; padding: 4px 12px; border: 1px solid #a371f7; border-radius: 999px; font-size: 0.62em; color: #d2a8ff; }
-    .reveal .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; text-align: left; }
-    .reveal .box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 12px 16px; font-size: 0.74em; }
-    .reveal ul { margin: 8px 0 0 18px; }
-    .reveal li { margin: 5px 0; }
+    .reveal .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; text-align: left; }
+    .reveal .box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 11px 15px; font-size: 0.72em; }
+    .reveal ul { margin: 6px 0 0 18px; }
+    .reveal li { margin: 4px 0; }
   </style>
 </head>
 <body>
@@ -29,23 +29,60 @@
     <section>
       <span class="pill">ElixirConf.eu</span>
       <h1>Elixir Meets 2 KB of SRAM</h1>
-      <p>Controlling 8-bit AVR Arduino (and friends) with <strong>SRR Wire</strong> &amp; zero-dependency OTP</p>
+      <p>Driving an 8-bit AVR microcontroller from OTP with <strong>SRR Wire</strong></p>
       <p class="muted">Joseph Stewart &middot; github.com/octetta/srr-beam-avr</p>
       <aside class="notes">
-        Start with the 30-second SID audio hook: `make sid-hook` (against P1 SIDcog or `make sid-emu`).
+        Focus: Elixir -> 8-bit MCU (`srr-beam-avr`). Mention briefly that the same SRR protocol scales up to RP2040, ESP32, Parallax P1, and POSIX hosts.
         Measured data in docs/measurements.md (srr @ bc51ae5, srr-beam-avr @ e1c0fd4).
       </aside>
     </section>
 
     <section>
-      <h2>Wait &mdash; What Was That Sound?</h2>
-      <div class="box">
-        <p>Elixir just sent a <strong>37-byte SRR Wire UDP frame</strong> (32 B header + 5 B <code>NOTE_ON</code> payload) to trigger a 3-voice SID arpeggio &amp; chord.</p>
-        <pre><code class="language-bash">$ make sid-hook   # 12 UDP pkts; NOTE_ON = 37 B (31525253...3c4008a0)</code></pre>
+      <h2>Why SRR?</h2>
+      <table>
+        <thead>
+          <tr><th>Mechanism</th><th>Coupling / Model</th><th>Best For</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>IPC</strong> (sockets / shm)</td><td>OS-bound, raw byte stream</td><td>Local host processes</td></tr>
+          <tr><td><strong>Message Queues</strong></td><td>Async broker, durable fan-out</td><td>Decoupled pipelines &amp; replay</td></tr>
+          <tr><td><strong>Mailboxes</strong></td><td>Runtime-owned (BEAM / RTOS)</td><td>Intra-runtime actors</td></tr>
+          <tr><td><strong>SRR</strong> (Send/Receive/Reply)</td><td><strong>Stateless sync RPC + 1-way Pulse</strong></td><td><strong>Cross-boundary control</strong></td></tr>
+        </tbody>
+      </table>
+      <div class="box" style="margin-top: 12px;">
+        <ul>
+          <li><strong>Zero concurrency dogma:</strong> works whether either side uses OTP processes, threads, coroutines, or a bare-metal <code>loop()</code>.</li>
+          <li><strong>Zero payload dogma:</strong> opaque bytes &mdash; enables unexpected pairings (Elixir &harr; 8-bit AVR C, Python, Go, Node, Ruby, Perl, ESP32, P1).</li>
+        </ul>
       </div>
-      <p style="margin-top: 20px;">Now let's strip away the audio DSP and inspect <em>every byte</em> on a $3 <strong>ATmega328P</strong>.</p>
       <aside class="notes">
-        Pivot at ~0:45: captured `make sid-hook` UDP NOTE_ON frame = 37 bytes (32 B header + 5 B payload). See docs/measurements.md (e1c0fd4).
+        SRR doesn't force an actor model on the MCU or an RTOS onto Elixir. Any two things that can read/write bytes can pair.
+      </aside>
+    </section>
+
+    <section>
+      <h2>Why <em>Not</em> SRR?</h2>
+      <div class="cols">
+        <div class="box">
+          <h3>Don't Use SRR For&hellip;</h3>
+          <ul>
+            <li><strong>Bulk / real-time streaming:</strong> raw audio or video over 115200-baud UART saturates the link.</li>
+            <li><strong>Durable pub-sub / event logs:</strong> no built-in broker, persistence, or replay.</li>
+            <li><strong>Zero-latency interrupts:</strong> framing + CRC-16 is control-plane, not DMA.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Rule of Thumb</h3>
+          <ul>
+            <li>Use <strong>SRR</strong> for the <strong>control plane</strong> (GPIO, ADC, PWM, config, triggers).</li>
+            <li>Use a dedicated path (DMA / UDP / I2S) for continuous sample streams.</li>
+            <li>On bigger platforms (RP2040, ESP32, Linux), SRR scales seamlessly with larger payloads.</li>
+          </ul>
+        </div>
+      </div>
+      <aside class="notes">
+        Be upfront about boundaries: SRR is intentionally small and control-oriented.
       </aside>
     </section>
 
@@ -118,7 +155,7 @@ Compact (10 B): 09a20103010d01b80400</code></pre>
           <tr><td><strong>Server-only + compact-only</strong></td><td><strong>126 B</strong></td><td><strong>173 B</strong></td><td><strong>2886 B</strong></td></tr>
         </tbody>
       </table>
-      <p style="margin-top: 12px; font-size: 0.72em;">
+      <p style="margin-top: 10px; font-size: 0.7em;">
         Whole Arduino sketch (<code>arduino-cli compile</code>, incl. Core + <code>Serial</code>): <strong>4122 B flash (12%)</strong>, <strong>310 B globals (15%)</strong>.
       </p>
       <p class="muted">
@@ -153,15 +190,15 @@ defp decode_body(&lt;&lt;0xA::4, type::4, svc::8, op::8, tid::8, rest::binary&gt
         </div>
       </div>
       <aside class="notes">
-        Pattern match in elixir/srr_avr/lib/srr_avr/wire.ex (e1c0fd4).
+        Pattern match in elixir/srr_avr/lib/srr_avr/wire.ex (e1c0fd4). Live demo: `make web` -> toggle GPIO, Sine A0, Kill Client.
       </aside>
     </section>
 
     <section>
-      <h2>Measured Throughput (1000&times; <code>gpio_write</code>)</h2>
+      <h2>Throughput &amp; Stage-Safety Gotchas</h2>
       <table>
         <thead>
-          <tr><th>Mode (<code>avr_sim</code> POSIX pipe)</th><th>Median</th><th>p99</th><th>Throughput</th></tr>
+          <tr><th>Mode (<code>avr_sim</code> POSIX pipe, 1000&times; <code>gpio_write</code>)</th><th>Median</th><th>p99</th><th>Throughput</th></tr>
         </thead>
         <tbody>
           <tr><td>Full (38 B req / 38 B rep)</td><td>41 &micro;s</td><td>84 &micro;s</td><td>22,334 ops/s</td></tr>
@@ -169,34 +206,16 @@ defp decode_body(&lt;&lt;0xA::4, type::4, svc::8, op::8, tid::8, rest::binary&gt
           <tr><td>Compact <code>gpio_pulse</code> (1000&times; + barrier)</td><td>&mdash;</td><td>&mdash;</td><td>158,805 ops/s</td></tr>
         </tbody>
       </table>
-      <p class="muted" style="margin-top: 14px;">
-        No physical Arduino attached during measurement; at 115200 baud UART, 76 B full round-trip = 6.6 ms wire floor vs 20 B compact = 1.74 ms.
-      </p>
-      <aside class="notes">
-        1000-op benchmark against build/avr_sim and build/avr_sim_compact (e1c0fd4). See docs/measurements.md.
-      </aside>
-    </section>
-
-    <section>
-      <h2>Stage-Safety Gotchas</h2>
-      <div class="cols">
+      <div class="cols" style="margin-top: 10px;">
         <div class="box">
-          <h3>1. Uno DTR Auto-Reset</h3>
-          <ul>
-            <li>Opening <code>/dev/ttyACM0</code> pulses DTR and resets the ATmega328P (~1.5&ndash;2 s bootloader).</li>
-            <li><strong>Fix:</strong> <code>SrrAvr.Client</code> retries <code>PING</code> every 250 ms until <code>"PONG"</code> arrives.</li>
-          </ul>
+          <strong>Uno DTR Auto-Reset:</strong> opening <code>/dev/ttyACM0</code> resets AVR (~1.5&ndash;2 s). <code>Client</code> retries <code>PING</code> every 250 ms until <code>"PONG"</code>.
         </div>
         <div class="box">
-          <h3>2. Pins 0 &amp; 1 Are Serial</h3>
-          <ul>
-            <li>D0 (RX) and D1 (TX) carry the SRR Wire stream.</li>
-            <li><strong>Fix:</strong> <code>io_service.c</code> rejects pin 0 &amp; 1 with <code>SRR_WIRE_ERROR</code> instead of wedging UART.</li>
-          </ul>
+          <strong>Pins 0 &amp; 1 Are Serial:</strong> <code>io_service.c</code> rejects D0/D1 with <code>SRR_WIRE_ERROR</code> instead of wedging UART.
         </div>
       </div>
       <aside class="notes">
-        DTR retry in elixir/srr_avr/lib/srr_avr/client.ex (e1c0fd4); pin 0/1 guard in firmware/srr_avr_io/src/io_service.c (b39bed4).
+        No physical board attached during benchmark; 115200 baud wire floor is 6.6 ms (full) vs 1.74 ms (compact). See docs/measurements.md (e1c0fd4 / b39bed4).
       </aside>
     </section>
 
@@ -208,7 +227,7 @@ make test                  # builds avr_sim + avr_sim_compact, runs 8 ExUnit tes
 make web                   # http://localhost:4000 (Live Control + Code Tabs)
 make web-compact           # runs Web UI in 4-byte compact-header mode
 make arduino-build-compact # compiles Uno sketch (4122 B flash / 310 B RAM)</code></pre>
-      <p class="muted" style="margin-top: 16px;">
+      <p class="muted" style="margin-top: 14px;">
         MIT Licensed &middot; <code>github.com/octetta/srr</code> &middot; Questions?
       </p>
       <aside class="notes">
