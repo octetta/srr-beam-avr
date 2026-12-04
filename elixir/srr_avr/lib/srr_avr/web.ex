@@ -269,6 +269,21 @@ defmodule SrrAvr.Web do
     end
   end
 
+  defp route("POST", "/api/profile", q, client) do
+    case q["profile"] do
+      "full" ->
+        :ok = Client.set_profile(client, :full)
+        json(200, %{ok: true, profile: "full"})
+
+      "compact" ->
+        :ok = Client.set_profile(client, :compact)
+        json(200, %{ok: true, profile: "compact"})
+
+      _ ->
+        json(400, %{ok: false, error: "invalid_profile"})
+    end
+  end
+
   defp route("POST", "/api/crash", _q, client) do
     case GenServer.whereis(client) do
       pid when is_pid(pid) ->
@@ -399,7 +414,7 @@ defmodule SrrAvr.Web do
         <div class="card full row">
           <div>
             PID: <strong id="pid">-</strong> &middot;
-            Wire Profile: <span class="pill ok" id="profile">-</span>
+            Wire Profile: <button id="profile-btn" class="w-hdr" onclick="toggleProfile()">Full (32 B hdr)</button>
           </div>
           <div class="sub">Transport: <span id="transport">-</span></div>
           <div class="sub" style="flex-basis:100%">
@@ -602,6 +617,13 @@ defmodule SrrAvr.Web do
           }
         }
 
+        let currentProfile = 'full';
+
+        async function toggleProfile() {
+          const next = currentProfile === 'compact' ? 'full' : 'compact';
+          await post(`/api/profile?profile=${next}`);
+        }
+
         async function crashClient() {
           await post('/api/crash');
           setTimeout(refresh, 150);
@@ -614,9 +636,10 @@ defmodule SrrAvr.Web do
             document.getElementById('pong').textContent = d.pong || 'ERR';
             document.getElementById('pid').textContent = d.client.pid;
             const prof = d.client.profile || 'full';
-            const profEl = document.getElementById('profile');
-            profEl.textContent = prof === 'compact' ? 'Compact (4 B header)' : 'Full (32 B header)';
-            profEl.className = prof === 'compact' ? 'pill ok' : 'pill w-hdr';
+            currentProfile = prof;
+            const profBtn = document.getElementById('profile-btn');
+            profBtn.textContent = prof === 'compact' ? 'Compact (4 B hdr) -> Switch to Full' : 'Full (32 B hdr) -> Switch to Compact';
+            profBtn.className = prof === 'compact' ? 'on' : 'w-hdr';
             document.getElementById('transport').textContent = d.client.transport;
 
             const pinsEl = document.getElementById('pins');

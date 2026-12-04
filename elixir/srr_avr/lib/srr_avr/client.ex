@@ -57,6 +57,11 @@ defmodule SrrAvr.Client do
   @spec last_wire(GenServer.server()) :: map()
   def last_wire(server), do: GenServer.call(server, :last_wire)
 
+  @spec set_profile(GenServer.server(), :full | :compact) :: :ok
+  def set_profile(server, profile) when profile in [:full, :compact] do
+    GenServer.call(server, {:set_profile, profile})
+  end
+
   @spec ping(GenServer.server(), timeout()) :: {:ok, binary()} | {:error, term()}
   def ping(server, timeout \\ @default_timeout) do
     request(server, @service_io, @op_ping, <<>>, timeout)
@@ -246,6 +251,10 @@ defmodule SrrAvr.Client do
     {:reply, %{tx: state.last_tx, rx: state.last_rx}, state}
   end
 
+  def handle_call({:set_profile, profile}, _from, state) do
+    {:reply, :ok, %{state | profile: profile}}
+  end
+
   @impl true
   def handle_call({:request, service_id, op_id, payload, timeout}, from, state) do
     tid = state.next_tid
@@ -425,7 +434,7 @@ defmodule SrrAvr.Client do
           bytes: byte_size(packet) + 1
         }
 
-        key = pending_key(state.profile, tid)
+        key = pending_key(frame.profile, tid)
         case Map.pop(state.pending, key) do
           {{from, timer}, pending} ->
             Process.cancel_timer(timer)
@@ -447,7 +456,7 @@ defmodule SrrAvr.Client do
           bytes: byte_size(packet) + 1
         }
 
-        key = pending_key(state.profile, tid)
+        key = pending_key(frame.profile, tid)
         case Map.pop(state.pending, key) do
           {{from, timer}, pending} ->
             Process.cancel_timer(timer)

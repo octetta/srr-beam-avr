@@ -102,7 +102,20 @@ defmodule SrrAvrTest do
     assert gpio_resp["val"] == 1
     assert gpio_resp["wire"]["tx"]["svc"] == 1
     assert gpio_resp["wire"]["tx"]["op"] == 3
+    assert gpio_resp["wire"]["tx"]["bytes"] == 38
     assert gpio_resp["wire"]["rx"]["type"] == "reply"
+
+    {200, prof_json} = http_req(port, "POST", "/api/profile?profile=compact")
+    assert JSON.decode!(prof_json)["profile"] == "compact"
+
+    {200, gpio_c_json} = http_req(port, "POST", "/api/gpio?pin=13&val=0")
+    gpio_c_resp = JSON.decode!(gpio_c_json)
+    assert gpio_c_resp["val"] == 0
+    assert gpio_c_resp["wire"]["tx"]["bytes"] == 10
+    assert gpio_c_resp["wire"]["rx"]["bytes"] == 10
+
+    {200, prof_f_json} = http_req(port, "POST", "/api/profile?profile=full")
+    assert JSON.decode!(prof_f_json)["profile"] == "full"
 
     {200, pwm_json} = http_req(port, "POST", "/api/pwm?pin=9&duty=128")
     assert JSON.decode!(pwm_json)["duty"] == 128
