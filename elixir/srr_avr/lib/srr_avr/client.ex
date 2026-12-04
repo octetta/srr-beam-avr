@@ -205,13 +205,20 @@ defmodule SrrAvr.Client do
 
     case open_port(transport) do
       {:ok, port} ->
+        rx_buf =
+          case transport do
+            {:serial, _, _} -> wait_for_serial_ready(port, profile, session_id)
+            _ -> <<>>
+          end
+
         {:ok,
          %__MODULE__{
            port: port,
            transport: transport,
            profile: profile,
            session_id: session_id,
-           notify: notify
+           notify: notify,
+           rx_buf: rx_buf
          }}
 
       {:error, reason} ->
@@ -324,6 +331,37 @@ defmodule SrrAvr.Client do
         args = ["STDIO", "FILE:#{device},b#{baud},raw,echo=0"]
         port = Port.open({:spawn_executable, socat}, [:binary, :exit_status, :use_stdio, args: args])
         {:ok, port}
+    end
+  end
+
+  # Arduino Uno/Nano resets on DTR when the serial port opens (~1.5-2s bootloader).
+  # Retry PING until PONG arrives (up to ~3s) so callers don't hit an initial timeout.
+  defp wait_for_serial_ready(port, profile, session_id) do
+    do_wait_serial(port, profile, session_id, <<>>, 12)
+  end
+
+  defp do_wait_serial(_port, _profile, _session_id, _buf, 0), do: <<>>
+
+  defp do_wait_serial(port, profile, session_id, buf, attempts_left) do
+    ping = Wire.encode_frame(:request, @service_io, @op_ping, 0, <<>>, profile: profile, session_id: session_id)
+    Port.command(port, ping)
+
+    receive do
+      {^port, {:data, chunk}} ->
+        {packets, rest} = split_cobs_packets(buf <> chunk)
+
+        pong? =
+          Enum.any?(packets, fn pkt ->
+            case Wire.decode_frame(pkt) do
+              {:ok, %{type: :reply, payload: "PONG"}} -> true
+              _ -> false
+            end
+          end)
+
+        if pong?, do: rest, else: do_wait_serial(port, profile, session_id, rest, attempts_left - 1)
+    after
+      250 ->
+        do_wait_serial(port, profile, session_id, buf, attempts_left - 1)
     end
   end
 
