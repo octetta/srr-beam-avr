@@ -173,9 +173,9 @@
       </div>
       <div class="box" style="margin-top: 10px;">
         <ul>
-          <li><strong>Payload:</strong> opaque <code>0..N</code> bytes (AVR server-only caps at <code>16 B</code>, e.g. <code>GPIO_WRITE = &lt;&lt;pin, val&gt;&gt;</code>).</li>
-          <li><strong>Discrimination:</strong> byte 0 is <code>0x31</code> (full) vs <code>0xA1..0xA7</code> (compact); server replies in the request's profile.</li>
-          <li><strong>Compact specifics:</strong> host widens 8-bit <code>tid</code> via a 128-slot window; <code>ERROR</code> puts its 8-bit code in a 1 B payload.</li>
+          <li><strong>Fields:</strong> <code>type</code> = Request / Reply / Error / Pulse &middot; <code>svc</code> = Service (e.g. <code>1=IO</code>) &middot; <code>op</code> = Operation (e.g. <code>3=GPIO_WRITE</code>) &middot; <code>tid</code> = Transaction ID (correlates replies; widened by host from 8-bit).</li>
+          <li><strong>Payload:</strong> opaque <code>0..N</code> bytes (AVR server-only caps at <code>16 B</code>, e.g. <code>&lt;&lt;pin, val&gt;&gt;</code>).</li>
+          <li><strong>Discrimination:</strong> byte 0 is <code>0x31</code> (full) vs <code>0xA1..0xA7</code> (compact); server replies in request's profile; <code>ERROR</code> puts its 8-bit code in a 1 B payload.</li>
         </ul>
       </div>
       <aside class="notes">
