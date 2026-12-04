@@ -144,12 +144,13 @@ defmodule SrrAvr.Client do
   def sim_stats(server, timeout \\ @default_timeout) do
     case request(server, @service_sim, @sim_op_stats, <<>>, timeout) do
       {:ok,
-       <<ep_bytes::16-little, rx_bytes::32-little, rx_frames::32-little, tx_frames::32-little,
-         last_op::8, last_pin::8>>} ->
+       <<ep_bytes::16-little, rx_bytes::32-little, tx_bytes::32-little, rx_frames::16-little,
+         tx_frames::16-little, last_op::8, last_pin::8>>} ->
         {:ok,
          %{
            ep_bytes: ep_bytes,
            rx_bytes: rx_bytes,
+           tx_bytes: tx_bytes,
            rx_frames: rx_frames,
            tx_frames: tx_frames,
            last_op: last_op,

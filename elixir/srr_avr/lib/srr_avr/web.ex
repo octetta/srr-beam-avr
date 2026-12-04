@@ -675,7 +675,7 @@ defmodule SrrAvr.Web do
               simAdcCtrl.style.display = 'block';
               document.getElementById('sim-ram').textContent = `endpoint: ${d.sim.ep_bytes} B`;
               document.getElementById('sim-counters').textContent =
-                `rx_bytes=${d.sim.rx_bytes}  rx_frames=${d.sim.rx_frames}  tx_frames=${d.sim.tx_frames}  last_op=0x${d.sim.last_op.toString(16).padStart(2,'0')}  last_pin=${d.sim.last_pin}`;
+                `rx_bytes=${d.sim.rx_bytes}  tx_bytes=${d.sim.tx_bytes}  rx_frames=${d.sim.rx_frames}  tx_frames=${d.sim.tx_frames}  last_op=0x${d.sim.last_op.toString(16).padStart(2,'0')}  last_pin=${d.sim.last_pin}`;
               const simPinsEl = document.getElementById('sim-pins');
               simPinsEl.innerHTML = '';
               Object.keys(d.sim.pins).sort((a,b) => Number(a)-Number(b)).forEach(pin => {

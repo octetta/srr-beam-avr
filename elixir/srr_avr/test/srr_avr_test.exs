@@ -127,6 +127,8 @@ defmodule SrrAvrTest do
     sim_status = JSON.decode!(sim_status_json)
     assert hd(sim_status["adc"]) == 888
     assert sim_status["sim"]["ep_bytes"] > 0
+    assert sim_status["sim"]["rx_bytes"] > 0
+    assert sim_status["sim"]["tx_bytes"] > 0
     assert sim_status["sim"]["rx_frames"] > 0
     assert sim_status["sim"]["pins"]["9"]["pwm"] == 128
 

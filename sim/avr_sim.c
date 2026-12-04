@@ -27,8 +27,9 @@ static uint8_t  g_pwm_duty[SIM_MAX_PINS];
 static uint16_t g_adc_values[SIM_MAX_ADC] = {512, 256, 768, 1023, 0, 333, 666, 900};
 
 static uint32_t g_rx_bytes  = 0;
-static uint32_t g_rx_frames = 0;
-static uint32_t g_tx_frames = 0;
+static uint32_t g_tx_bytes  = 0;
+static uint16_t g_rx_frames = 0;
+static uint16_t g_tx_frames = 0;
 static uint8_t  g_last_op   = 0;
 static uint8_t  g_last_pin  = 0xFF;
 
@@ -116,8 +117,9 @@ static int sim_inspect_handler(
             if (!reply || reply_cap < 16) return -1;
             put_u16_le(reply + 0, (uint16_t)sizeof(srr_tiny_endpoint_t));
             put_u32_le(reply + 2, g_rx_bytes);
-            put_u32_le(reply + 6, g_rx_frames);
-            put_u32_le(reply + 10, g_tx_frames);
+            put_u32_le(reply + 6, g_tx_bytes);
+            put_u16_le(reply + 10, g_rx_frames);
+            put_u16_le(reply + 12, g_tx_frames);
             reply[14] = g_last_op;
             reply[15] = g_last_pin;
             *out_reply_len = 16;
@@ -163,6 +165,7 @@ static int stdout_tx(const uint8_t *data, size_t len, void *user_data) {
         if (n <= 0) return -1;
         offset += (size_t)n;
     }
+    g_tx_bytes += (uint32_t)len;
     g_tx_frames++;
     return 0;
 }
