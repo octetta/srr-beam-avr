@@ -139,13 +139,25 @@
 
     <section>
       <h2>SRR Wire: Full &amp; Compact Profiles</h2>
-      <pre><code>Full:    [ 32 B header ][ payload ][ CRC-16 ]  -> COBS + 0x00   (byte 0 = 0x31)
-Compact: [ 0xA0|type ][ svc ][ op ][ tid ] + payload + CRC-16     (byte 0 = 0xA1..0xA7)</code></pre>
-      <div class="box">
+      <div class="cols">
+        <div class="box">
+          <h3>Full Header (32 B, byte 0 = <code>0x31</code>)</h3>
+          <pre><code>magic(4) ver(2) type(2) flags(2)
+svc(2)   op(2)  rsv(2)  session(4)
+trans_id(8)     payload_len(4)</code></pre>
+          <p class="muted" style="margin:4px 0 0">General-purpose: 64-bit tid, 16-bit IDs, session tracking, 4 GB length.</p>
+        </div>
+        <div class="box">
+          <h3>Compact Header (4 B, byte 0 = <code>0xA1..0xA7</code>)</h3>
+          <pre><code>[0xA0|type](1) svc(1) op(1) tid[7:0](1)</code></pre>
+          <p class="muted" style="margin:4px 0 0">Drops constants, <code>session</code> (per-link), &amp; <code>len</code> (from frame size). <code>ERROR</code> code in 1 B payload.</p>
+        </div>
+      </div>
+      <div class="box" style="margin-top: 10px;">
         <ul>
-          <li><strong>Receiver discrimination:</strong> byte 0 is <code>0x31</code> (full <code>"SRR1"</code>) vs <code>0xA1..0xA7</code> (compact); server replies in the request's profile.</li>
-          <li><strong>Transaction ID:</strong> full uses 64-bit <code>trans_id</code>; compact sends low 8 bits and the Elixir host widens it via a 128-slot pending window.</li>
-          <li><strong>ERROR frames:</strong> compact carries the 8-bit error code as a 1-byte payload.</li>
+          <li><strong>Payload:</strong> opaque <code>0..N</code> bytes (AVR server-only caps at <code>16 B</code>, e.g. <code>GPIO_WRITE = &lt;&lt;pin, val&gt;&gt;</code>).</li>
+          <li><strong>Framing:</strong> both wrap <code>[header][payload][CRC-16]</code> in <strong>COBS + <code>0x00</code></strong>; server replies in the request's profile.</li>
+          <li><strong>Widening:</strong> host widens 8-bit <code>tid</code> via a 128-slot pending window.</li>
         </ul>
       </div>
       <aside class="notes">
