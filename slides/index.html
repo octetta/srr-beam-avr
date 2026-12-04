@@ -38,6 +38,32 @@
     </section>
 
     <section>
+      <h2>What Is SRR?</h2>
+      <p><strong>Send / Receive / Reply</strong> &mdash; QNX-style synchronous message passing for cross-boundary links.</p>
+      <div class="cols" style="margin-top: 12px;">
+        <div class="box">
+          <h3>The Transaction</h3>
+          <pre><code>Client                       Server
+  |--- REQUEST (tid, op) ----&gt;|  Send (blocks)
+  |                           |  Receive &amp; handle
+  |&lt;-- REPLY / ERROR (tid) ---|  Reply (unblocks)
+  |--- PULSE (fire &amp; forget)-&gt;|  Optional 1-way</code></pre>
+        </div>
+        <div class="box">
+          <h3>Elixir Mental Model</h3>
+          <ul>
+            <li><code>REQUEST / REPLY</code> &harr; <code>GenServer.call/3</code></li>
+            <li><code>PULSE</code> &harr; <code>GenServer.cast/2</code></li>
+            <li>One C99 core across Linux, RP2040, ESP32, P1, and 8-bit AVR.</li>
+          </ul>
+        </div>
+      </div>
+      <aside class="notes">
+        SRR gives an Elixir developer GenServer.call/cast semantics across a raw UART, socket, or pipe.
+      </aside>
+    </section>
+
+    <section>
       <h2>Why SRR?</h2>
       <table>
         <thead>
