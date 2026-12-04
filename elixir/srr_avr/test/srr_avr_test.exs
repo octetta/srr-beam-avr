@@ -58,8 +58,10 @@ defmodule SrrAvrTest do
     assert :ok = Client.pwm_write(avr, 9, 192)
     assert {:ok, 1} = Client.gpio_read(avr, 9)
 
-    # Invalid operation returns AVR error frame
+    # Invalid operation or serial pins 0/1 return AVR error frame
     assert {:error, {:avr_error, 0}} = Client.request(avr, 1, 0x7F, <<>>)
+    assert {:error, {:avr_error, 0}} = Client.pin_mode(avr, 0, :output)
+    assert {:error, {:avr_error, 0}} = Client.gpio_write(avr, 1, 1)
 
     assert :ok = Client.stop(avr)
   end
