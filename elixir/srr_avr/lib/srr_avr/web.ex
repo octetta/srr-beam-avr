@@ -397,10 +397,19 @@ defmodule SrrAvr.Web do
 
       <div id="tab-control" class="grid">
         <div class="card full row">
-          <div>PID: <strong id="pid">-</strong> &middot; Profile: <strong id="profile">-</strong></div>
+          <div>
+            PID: <strong id="pid">-</strong> &middot;
+            Wire Profile: <span class="pill ok" id="profile">-</span>
+          </div>
           <div class="sub">Transport: <span id="transport">-</span></div>
           <div class="sub" style="flex-basis:100%">
-            Wire: <code>type</code> (REQ/REP/PULSE/ERR) &middot; <code>svc=1</code> IO (<code>2</code> Sim) &middot; <code>op=0x01..0x06</code> (PING, MODE, WRITE, READ, ADC, PWM) &middot; <code>tid</code> correlates replies
+            <strong>AVR I/O Service (<code>svc=1</code>):</strong>
+            <code>0x01</code> PING &middot;
+            <code>0x02</code> PIN_MODE(pin,mode) &middot;
+            <code>0x03</code> GPIO_WRITE(pin,val) &middot;
+            <code>0x04</code> GPIO_READ(pin) &middot;
+            <code>0x05</code> ADC_READ(ch) &middot;
+            <code>0x06</code> PWM_WRITE(pin,duty)
           </div>
         </div>
 
@@ -604,7 +613,10 @@ defmodule SrrAvr.Web do
             const d = await res.json();
             document.getElementById('pong').textContent = d.pong || 'ERR';
             document.getElementById('pid').textContent = d.client.pid;
-            document.getElementById('profile').textContent = d.client.profile || 'full';
+            const prof = d.client.profile || 'full';
+            const profEl = document.getElementById('profile');
+            profEl.textContent = prof === 'compact' ? 'Compact (4 B header)' : 'Full (32 B header)';
+            profEl.className = prof === 'compact' ? 'pill ok' : 'pill w-hdr';
             document.getElementById('transport').textContent = d.client.transport;
 
             const pinsEl = document.getElementById('pins');
