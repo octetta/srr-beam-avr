@@ -17,7 +17,7 @@ extern "C" {
  * Design targets:
  *   - ATmega328P (2 KB SRAM, 32 KB Flash, 16 MHz).
  *   - Zero dynamic memory allocation.
- *   - 335 B static RAM at default 32B/4-svc config (208 B with -DSRR_TINY_MAX_PAYLOAD=16 -DSRR_TINY_MAX_SERVICES=1 -DSRR_TINY_SERVER_ONLY).
+ *   - 337 B static RAM at default 32B/4-svc config; 210 B server-only (16B/1-svc); 126 B with -DSRR_WIRE_COMPACT_ONLY.
  *   - Payload limited to SRR_TINY_MAX_PAYLOAD bytes max (default 32).
  *   - Single outstanding transaction slot (Tiny profile requirement).
  *   - 100% interoperable with standard SRR wire frames and desktop clients.

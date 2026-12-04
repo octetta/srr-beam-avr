@@ -1,5 +1,9 @@
 #include <string.h>
+#ifdef ARDUINO
 #include "srr_wire.h"
+#else
+#include "srr_wire.h"
+#endif
 
 /*
  * ============================================================================
