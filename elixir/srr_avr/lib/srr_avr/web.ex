@@ -391,8 +391,11 @@ defmodule SrrAvr.Web do
 
       <div id="tab-control" class="grid">
         <div class="card full row">
-          <div>PID: <strong id="pid">-</strong></div>
+          <div>PID: <strong id="pid">-</strong> &middot; Profile: <strong id="profile">-</strong></div>
           <div class="sub">Transport: <span id="transport">-</span></div>
+          <div class="sub" style="flex-basis:100%">
+            Wire: <code>type</code> (REQ/REP/PULSE/ERR) &middot; <code>svc=1</code> IO (<code>2</code> Sim) &middot; <code>op=0x01..0x06</code> (PING, MODE, WRITE, READ, ADC, PWM) &middot; <code>tid</code> correlates replies
+          </div>
         </div>
 
         <div class="card">
@@ -565,6 +568,7 @@ defmodule SrrAvr.Web do
             const d = await res.json();
             document.getElementById('pong').textContent = d.pong || 'ERR';
             document.getElementById('pid').textContent = d.client.pid;
+            document.getElementById('profile').textContent = d.client.profile || 'full';
             document.getElementById('transport').textContent = d.client.transport;
 
             const pinsEl = document.getElementById('pins');

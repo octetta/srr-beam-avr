@@ -52,9 +52,9 @@
         <div class="box">
           <h3>Elixir Mental Model</h3>
           <ul>
-            <li><code>REQUEST / REPLY</code> &harr; <code>GenServer.call/3</code></li>
-            <li><code>PULSE</code> &harr; <code>GenServer.cast/2</code></li>
-            <li>One C99 core across Linux, RP2040, ESP32, P1, and 8-bit AVR.</li>
+            <li><code>REQUEST / REPLY</code> &harr; <code>GenServer.call/3</code> (sync, matched by <code>tid</code>)</li>
+            <li><code>PULSE</code> &harr; <code>GenServer.cast/2</code> (1-way, no reply, no block &mdash; triggers/ticks)</li>
+            <li>Requests &amp; pulses can <strong>interleave</strong> on the wire; <code>tid</code> correlates out-of-order replies.</li>
           </ul>
         </div>
       </div>
