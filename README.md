@@ -151,6 +151,7 @@ make sync-srr
 
 ---
 
-## License
+## License & Origin
 
-MIT — see [`LICENSE`](LICENSE).
+- **SPDX-License-Identifier:** `MIT` — see [`LICENSE`](LICENSE).
+- **Clean-room origin:** Inspired by QNX's Send/Receive/Reply (SRR) IPC model, with **zero QNX code present**. Resurrected and extended (including the 4-byte compact wire profile and BEAM/AVR integration) by **Joseph Ellis Stewart** (`octetta` on GitHub / LinkedIn).

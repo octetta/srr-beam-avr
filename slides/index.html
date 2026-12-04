@@ -30,7 +30,7 @@
       <span class="pill">ElixirConf.eu</span>
       <h1>Elixir Meets 2 KB of SRAM</h1>
       <p>Driving an 8-bit AVR microcontroller from OTP with <strong>SRR Wire</strong></p>
-      <p class="muted">Joseph Stewart &middot; github.com/octetta/srr-beam-avr</p>
+      <p class="muted">Joseph Ellis Stewart (octetta &middot; GitHub / LinkedIn) &middot; SPDX: MIT</p>
       <aside class="notes">
         Focus: Elixir -> 8-bit MCU (`srr-beam-avr`). Mention briefly that the same SRR protocol scales up to RP2040, ESP32, Parallax P1, and POSIX hosts.
         Measured data in docs/measurements.md (srr @ bc51ae5, srr-beam-avr @ e1c0fd4).
@@ -39,7 +39,7 @@
 
     <section>
       <h2>What Is SRR?</h2>
-      <p><strong>Send / Receive / Reply</strong> &mdash; QNX-style synchronous message passing for cross-boundary links.</p>
+      <p><strong>Send / Receive / Reply</strong> &mdash; inspired by QNX SRR (clean-room C99/Elixir, zero QNX code) with compact wire extensions.</p>
       <div class="cols" style="margin-top: 12px;">
         <div class="box">
           <h3>The Transaction</h3>
