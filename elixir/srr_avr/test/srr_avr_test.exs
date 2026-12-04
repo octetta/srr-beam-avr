@@ -98,7 +98,11 @@ defmodule SrrAvrTest do
     old_pid = status["client"]["pid"]
 
     {200, gpio_json} = http_req(port, "POST", "/api/gpio?pin=13&val=1")
-    assert JSON.decode!(gpio_json)["val"] == 1
+    gpio_resp = JSON.decode!(gpio_json)
+    assert gpio_resp["val"] == 1
+    assert gpio_resp["wire"]["tx"]["svc"] == 1
+    assert gpio_resp["wire"]["tx"]["op"] == 3
+    assert gpio_resp["wire"]["rx"]["type"] == "reply"
 
     {200, pwm_json} = http_req(port, "POST", "/api/pwm?pin=9&duty=128")
     assert JSON.decode!(pwm_json)["duty"] == 128

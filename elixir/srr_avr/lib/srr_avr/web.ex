@@ -223,7 +223,7 @@ defmodule SrrAvr.Web do
     with {:ok, ch} <- parse_int(q["ch"], 0..7),
          {:ok, raw} <- parse_int(q["raw"], 0..1023),
          {:ok, val} <- Client.sim_adc_set(client, ch, raw) do
-      json(200, %{ok: true, ch: ch, raw: val})
+      json(200, %{ok: true, ch: ch, raw: val, wire: Client.last_wire(client)})
     else
       err -> json(400, %{ok: false, error: inspect(err)})
     end
@@ -233,7 +233,7 @@ defmodule SrrAvr.Web do
     with {:ok, pin} <- parse_int(q["pin"], 0..31),
          {:ok, mode} <- parse_mode(q["mode"]),
          :ok <- Client.pin_mode(client, pin, mode) do
-      json(200, %{ok: true, pin: pin, mode: mode})
+      json(200, %{ok: true, pin: pin, mode: mode, wire: Client.last_wire(client)})
     else
       err -> json(400, %{ok: false, error: inspect(err)})
     end
@@ -243,7 +243,7 @@ defmodule SrrAvr.Web do
     with {:ok, pin} <- parse_int(q["pin"], 0..31),
          {:ok, val} <- parse_int(q["val"], 0..1),
          :ok <- Client.gpio_write(client, pin, val) do
-      json(200, %{ok: true, pin: pin, val: val})
+      json(200, %{ok: true, pin: pin, val: val, wire: Client.last_wire(client)})
     else
       err -> json(400, %{ok: false, error: inspect(err)})
     end
@@ -253,7 +253,7 @@ defmodule SrrAvr.Web do
     with {:ok, pin} <- parse_int(q["pin"], 0..31),
          {:ok, val} <- parse_int(q["val"], 0..1),
          :ok <- Client.gpio_pulse(client, pin, val) do
-      json(200, %{ok: true, pulse: true, pin: pin, val: val})
+      json(200, %{ok: true, pulse: true, pin: pin, val: val, wire: Client.last_wire(client)})
     else
       err -> json(400, %{ok: false, error: inspect(err)})
     end
@@ -263,7 +263,7 @@ defmodule SrrAvr.Web do
     with {:ok, pin} <- parse_int(q["pin"], 0..31),
          {:ok, duty} <- parse_int(q["duty"], 0..255),
          :ok <- Client.pwm_write(client, pin, duty) do
-      json(200, %{ok: true, pin: pin, duty: duty})
+      json(200, %{ok: true, pin: pin, duty: duty, wire: Client.last_wire(client)})
     else
       err -> json(400, %{ok: false, error: inspect(err)})
     end
@@ -370,6 +370,12 @@ defmodule SrrAvr.Web do
         .tok-str { color: var(--ok); }
         .tok-com { color: var(--muted); font-style: italic; }
         .tok-num { color: #d29922; }
+        .wire-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.76rem; margin: 3px 0; }
+        .w-dir { font-weight: 700; width: 28px; }
+        .w-hdr { border-color: #58a6ff; color: #79c0ff; }
+        .w-type { border-color: var(--accent); color: var(--accent); }
+        .w-pl { border-color: var(--ok); color: var(--ok); }
+        :root.light .w-hdr { border-color: #0969da; color: #0969da; }
       </style>
     </head>
     <body>
@@ -432,7 +438,10 @@ defmodule SrrAvr.Web do
         </div>
 
         <div class="card full">
-          <pre id="log">Ready.</pre>
+          <div id="wire-vis">
+            <div class="wire-row"><span class="w-dir">TX</span><span class="sub">Click a GPIO, Pulse, or PWM control to inspect the live SRR frame.</span></div>
+          </div>
+          <pre id="log" style="margin-top:4px"></pre>
         </div>
       </div>
 
@@ -460,7 +469,33 @@ defmodule SrrAvr.Web do
         applyTheme(localStorage.getItem('srr_theme') || 'dark');
 
         const logEl = document.getElementById('log');
-        function log(msg) { logEl.textContent = msg + '\\n' + logEl.textContent.split('\\n').slice(0, 4).join('\\n'); }
+        function log(msg) { logEl.textContent = msg; }
+
+        function renderWireRow(dir, f) {
+          if (!f) {
+            return `<div class="wire-row"><span class="w-dir">${dir}</span><span class="sub">(none &mdash; 1-way PULSE)</span></div>`;
+          }
+          const pl = f.payload_hex ? f.payload_hex.match(/../g).join(' ') : 'empty';
+          const prof = f.profile === 'compact' ? '4B' : '32B';
+          return `<div class="wire-row">` +
+            `<span class="w-dir">${dir}</span>` +
+            `<span class="pill">${f.bytes} B (${prof} hdr)</span>` +
+            `<span class="pill w-type">type=${f.type.toUpperCase()}</span>` +
+            `<span class="pill w-hdr">svc=${f.svc}</span>` +
+            `<span class="pill w-hdr">op=0x${f.op.toString(16).padStart(2,'0')}</span>` +
+            `<span class="pill w-hdr">tid=${f.tid}</span>` +
+            `<span class="pill w-pl">payload=[${pl}]</span>` +
+            `</div>`;
+        }
+
+        function renderWire(w) {
+          if (!w || !w.tx) return;
+          const el = document.getElementById('wire-vis');
+          el.innerHTML = renderWireRow('TX &rarr;', w.tx) + renderWireRow('RX &larr;', w.rx);
+          if (w.tx.wire_hex) {
+            log(`wire TX (${w.tx.bytes} B): ${w.tx.wire_hex}`);
+          }
+        }
 
         let codeFiles = {};
         let activeTab = 'control';
@@ -521,7 +556,8 @@ defmodule SrrAvr.Web do
         async function post(url) {
           const res = await fetch(url, { method: 'POST' });
           const data = await res.json();
-          log('POST ' + url + ' -> ' + JSON.stringify(data));
+          if (data.wire) renderWire(data.wire);
+          else log('POST ' + url + ' -> ' + JSON.stringify(data));
           refresh();
         }
 

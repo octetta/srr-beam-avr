@@ -35,7 +35,9 @@ defmodule SrrAvr.Client do
     session_id: 1,
     next_tid: 1,
     rx_buf: <<>>,
-    pending: %{}
+    pending: %{},
+    last_tx: nil,
+    last_rx: nil
   ]
 
   # ---------------------------------------------------------------------------
@@ -51,6 +53,9 @@ defmodule SrrAvr.Client do
 
   @spec info(GenServer.server()) :: map()
   def info(server), do: GenServer.call(server, :info)
+
+  @spec last_wire(GenServer.server()) :: map()
+  def last_wire(server), do: GenServer.call(server, :last_wire)
 
   @spec ping(GenServer.server(), timeout()) :: {:ok, binary()} | {:error, term()}
   def ping(server, timeout \\ @default_timeout) do
@@ -237,6 +242,10 @@ defmodule SrrAvr.Client do
      }, state}
   end
 
+  def handle_call(:last_wire, _from, state) do
+    {:reply, %{tx: state.last_tx, rx: state.last_rx}, state}
+  end
+
   @impl true
   def handle_call({:request, service_id, op_id, payload, timeout}, from, state) do
     tid = state.next_tid
@@ -253,9 +262,20 @@ defmodule SrrAvr.Client do
 
       Port.command(state.port, frame)
 
+      tx_meta = %{
+        profile: state.profile,
+        type: :request,
+        svc: service_id,
+        op: op_id,
+        tid: if(state.profile == :compact, do: key, else: tid),
+        payload_hex: Base.encode16(payload, case: :lower),
+        bytes: byte_size(frame),
+        wire_hex: Base.encode16(frame, case: :lower)
+      }
+
       timer_ref = Process.send_after(self(), {:req_timeout, key}, timeout)
       pending = Map.put(state.pending, key, {from, timer_ref})
-      {:noreply, %{state | next_tid: tid + 1, pending: pending}}
+      {:noreply, %{state | next_tid: tid + 1, pending: pending, last_tx: tx_meta, last_rx: nil}}
     end
   end
 
@@ -268,7 +288,19 @@ defmodule SrrAvr.Client do
       )
 
     Port.command(state.port, frame)
-    {:noreply, state}
+
+    tx_meta = %{
+      profile: state.profile,
+      type: :pulse,
+      svc: service_id,
+      op: op_id,
+      tid: 0,
+      payload_hex: Base.encode16(payload, case: :lower),
+      bytes: byte_size(frame),
+      wire_hex: Base.encode16(frame, case: :lower)
+    }
+
+    {:noreply, %{state | last_tx: tx_meta, last_rx: nil}}
   end
 
   @impl true
@@ -382,28 +414,48 @@ defmodule SrrAvr.Client do
 
   defp dispatch_packet(packet, state) do
     case Wire.decode_frame(packet) do
-      {:ok, %{type: :reply, trans_id: tid, payload: payload}} ->
+      {:ok, %{type: :reply, trans_id: tid, payload: payload} = frame} ->
+        rx_meta = %{
+          profile: frame.profile,
+          type: :reply,
+          svc: frame.service_id,
+          op: frame.operation_id,
+          tid: tid,
+          payload_hex: Base.encode16(payload, case: :lower),
+          bytes: byte_size(packet) + 1
+        }
+
         key = pending_key(state.profile, tid)
         case Map.pop(state.pending, key) do
           {{from, timer}, pending} ->
             Process.cancel_timer(timer)
             GenServer.reply(from, {:ok, payload})
-            %{state | pending: pending}
+            %{state | pending: pending, last_rx: rx_meta}
 
           {nil, _} ->
-            state
+            %{state | last_rx: rx_meta}
         end
 
-      {:ok, %{type: :error, trans_id: tid, flags: flags}} ->
+      {:ok, %{type: :error, trans_id: tid, flags: flags} = frame} ->
+        rx_meta = %{
+          profile: frame.profile,
+          type: :error,
+          svc: frame.service_id,
+          op: frame.operation_id,
+          tid: tid,
+          payload_hex: Base.encode16(<<flags::8>>, case: :lower),
+          bytes: byte_size(packet) + 1
+        }
+
         key = pending_key(state.profile, tid)
         case Map.pop(state.pending, key) do
           {{from, timer}, pending} ->
             Process.cancel_timer(timer)
             GenServer.reply(from, {:error, {:avr_error, flags}})
-            %{state | pending: pending}
+            %{state | pending: pending, last_rx: rx_meta}
 
           {nil, _} ->
-            state
+            %{state | last_rx: rx_meta}
         end
 
       {:ok, %{type: :pulse} = frame} ->
