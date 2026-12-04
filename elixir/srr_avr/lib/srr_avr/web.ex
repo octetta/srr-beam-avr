@@ -150,12 +150,12 @@ defmodule SrrAvr.Web do
   end
 
   defp route("GET", "/slides", _q, _client) do
-    slides_path = Path.expand("../../../../slides/index.html", __DIR__)
+    serve_slide_file("index.html")
+  end
 
-    case File.read(slides_path) do
-      {:ok, html} -> {200, "text/html", html}
-      {:error, _} -> {404, "text/plain", "slides/index.html not found"}
-    end
+  defp route("GET", "/slides/" <> rel, _q, _client) do
+    target = if rel == "", do: "index.html", else: rel
+    serve_slide_file(target)
   end
 
   defp route("GET", "/api/status", _q, client) do
@@ -288,6 +288,29 @@ defmodule SrrAvr.Web do
     {status, "application/json", JSON.encode!(term)}
   end
 
+  defp serve_slide_file(rel) do
+    if String.contains?(rel, "..") do
+      {404, "text/plain", "not found"}
+    else
+      slides_root = Path.expand("../../../../slides", __DIR__)
+      abs = Path.join(slides_root, rel)
+
+      case File.read(abs) do
+        {:ok, bin} -> {200, content_type_for(rel), bin}
+        {:error, _} -> {404, "text/plain", "not found"}
+      end
+    end
+  end
+
+  defp content_type_for(path) do
+    case Path.extname(path) do
+      ".html" -> "text/html"
+      ".css" -> "text/css"
+      ".js" -> "application/javascript"
+      _ -> "application/octet-stream"
+    end
+  end
+
   defp parse_int(nil, _range), do: {:error, :missing_param}
 
   defp parse_int(str, range) do
@@ -356,7 +379,7 @@ defmodule SrrAvr.Web do
           <div class="sub">Elixir/OTP :gen_tcp &harr; SRR Wire v1 (COBS + CRC-16) &harr; AVR srr_tiny</div>
         </div>
         <div class="row">
-          <a href="/slides" target="_blank" rel="noopener"><button type="button">Slides</button></a>
+          <a href="/slides/" target="_blank" rel="noopener"><button type="button">Slides</button></a>
           <button id="theme-btn" onclick="toggleTheme()">Light Mode</button>
           <button class="danger" onclick="crashClient()">Kill Client</button>
         </div>

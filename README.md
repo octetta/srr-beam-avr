@@ -20,10 +20,11 @@ Instead of inventing an ad-hoc ASCII serial parser or shipping heavy RPC framewo
 
 ## AVR Footprint (`ATmega328P`, `avr-gcc -Os`)
 
-| Profile | Static RAM | Encode Stack | Flash (`srr_wire + srr_tiny`) |
+| Profile | Static RAM (`ep`) | Peak Stack (`-fstack-usage`) | Flash (`srr_wire + srr_tiny`) |
 |---|---|---|---|
-| Default (`32B` payload, `4` services, client+server) | `335 B` | `72 B` (`__AVR__`) | `~4.0 KB` |
-| Trimmed (`-DSRR_TINY_SERVER_ONLY -DSRR_TINY_MAX_PAYLOAD=16 -DSRR_TINY_MAX_SERVICES=1`) | `208 B` | `72 B` | `~3.1 KB` |
+| Default (`32B` payload, `4` services, client+server) | `337 B` | `252 B` | `4828 B` |
+| Server-only (`-DSRR_TINY_SERVER_ONLY -DSRR_TINY_MAX_PAYLOAD=16 -DSRR_TINY_MAX_SERVICES=1`) | `210 B` | `252 B` | `3688 B` |
+| Server-only + compact-only (`+ -DSRR_WIRE_COMPACT_ONLY`) | `126 B` | `173 B` | `2542 B` |
 
 ## Wire Service Contract (`service_id = 1`)
 
