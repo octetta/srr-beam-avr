@@ -20,9 +20,15 @@
     .reveal .box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 11px 15px; font-size: 0.72em; }
     .reveal ul { margin: 6px 0 0 18px; }
     .reveal li { margin: 4px 0; }
+    .reader-note { display: none; margin-top: 12px; padding: 9px 14px; border-left: 3px solid #a371f7; background: rgba(163, 113, 247, 0.08); text-align: left; font-size: 0.60em; line-height: 1.4; color: #c9d1d9; border-radius: 0 6px 6px 0; }
+    body.reader-mode .reader-note { display: block; }
+    #mode-btn { position: fixed; top: 12px; right: 14px; z-index: 30; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 999px; padding: 5px 12px; font-family: ui-monospace, monospace; font-size: 12px; cursor: pointer; opacity: 0.82; }
+    #mode-btn:hover { opacity: 1; border-color: #a371f7; color: #ffffff; }
+    body.reader-mode #mode-btn { border-color: #a371f7; color: #d2a8ff; opacity: 1; }
   </style>
 </head>
 <body>
+<button id="mode-btn" type="button" onclick="toggleSlideMode()">Presenter Mode (R)</button>
 <div class="reveal">
   <div class="slides">
 
@@ -31,6 +37,9 @@
       <h1>Elixir Meets 2 KB of SRAM</h1>
       <p>Driving an 8-bit AVR microcontroller from OTP with <strong>SRR Wire</strong></p>
       <p class="muted">Joseph Ellis Stewart (octetta &middot; GitHub / LinkedIn) &middot; SPDX: MIT</p>
+      <div class="reader-note">
+        <strong>Offline guide:</strong> This deck walks through controlling a $3 ATmega328P Arduino from Elixir/OTP over a tiny, zero-dependency binary wire protocol (SRR). Press <code>R</code> anytime to toggle between concise Presenter slides and these self-contained Reader notes.
+      </div>
       <aside class="notes">
         Focus: Elixir -> 8-bit MCU (`srr-beam-avr`). Mention briefly that the same SRR protocol scales up to RP2040, ESP32, Parallax P1, and POSIX hosts.
         Measured data in docs/measurements.md (srr @ bc51ae5, srr-beam-avr @ e1c0fd4).
@@ -58,6 +67,9 @@
           </ul>
         </div>
       </div>
+      <div class="reader-note">
+        <strong>Why it clicks in Elixir:</strong> SRR brings <code>GenServer.call</code> and <code>GenServer.cast</code> semantics across any byte stream (UART, USB CDC, UDP, or pipes) using one small C99 core that runs everywhere from 8-bit AVR up to Linux.
+      </div>
       <aside class="notes">
         SRR gives an Elixir developer GenServer.call/cast semantics across a raw UART, socket, or pipe.
       </aside>
@@ -76,11 +88,14 @@
           <tr><td><strong>SRR</strong> (Send/Receive/Reply)</td><td><strong>Stateless sync RPC + 1-way Pulse</strong></td><td><strong>Cross-boundary control</strong></td></tr>
         </tbody>
       </table>
-      <div class="box" style="margin-top: 12px;">
+      <div class="box" style="margin-top: 10px;">
         <ul>
           <li><strong>Zero concurrency dogma:</strong> works whether either side uses OTP processes, threads, coroutines, or a bare-metal <code>loop()</code>.</li>
           <li><strong>Zero payload dogma:</strong> opaque bytes &mdash; enables unexpected pairings (Elixir &harr; 8-bit AVR C, Python, Go, Node, Ruby, Perl, ESP32, P1).</li>
         </ul>
+      </div>
+      <div class="reader-note">
+        <strong>No framework lock-in:</strong> SRR never forces an actor model onto a 2 KB microcontroller or an RTOS onto Elixir. Any two programs that can read and write bytes can pair over the exact same wire contract.
       </div>
       <aside class="notes">
         SRR doesn't force an actor model on the MCU or an RTOS onto Elixir. Any two things that can read/write bytes can pair.
@@ -107,6 +122,9 @@
           </ul>
         </div>
       </div>
+      <div class="reader-note">
+        <strong>Know the boundary:</strong> Every SRR frame pays framing + CRC-16 overhead for reliability. Keep SRR on the control plane (configuring pins, reading sensors, triggering actions) and use a raw stream for bulk sample data.
+      </div>
       <aside class="notes">
         Be upfront about boundaries: SRR is intentionally small and control-oriented.
       </aside>
@@ -132,6 +150,9 @@
           </ul>
         </div>
       </div>
+      <div class="reader-note">
+        <strong>Why 2 KB matters:</strong> On an ATmega328P (Arduino Uno/Nano), Arduino's <code>Serial</code> ring buffers already take ~175 B of SRAM. A single oversized stack array or <code>malloc()</code> call will silently collide with globals and crash the chip.
+      </div>
       <aside class="notes">
         ATmega328P limits verified via `arduino-cli compile --fqbn arduino:avr:uno`: 32256 B flash, 2048 B SRAM (e1c0fd4).
       </aside>
@@ -141,7 +162,6 @@
       <h2>SRR Wire: Full &amp; Compact Profiles</h2>
       <div class="box" style="padding: 10px 14px;">
         <svg viewBox="0 0 1100 185" width="100%" style="display:block; font-family: ui-monospace, monospace;">
-          <!-- Full 32B header + payload + CRC (scale: 25px per byte; 36 bytes = 900px) -->
           <text x="0" y="20" fill="#e6edf3" font-size="16" font-weight="700">Full (32 B hdr + payload + 2 B CRC)</text>
           <g transform="translate(0, 30)" font-size="12" text-anchor="middle" fill="#e6edf3">
             <rect x="0"   y="0" width="100" height="36" fill="#30363d" stroke="#58a6ff"/><text x="50"  y="22">magic 4</text>
@@ -157,8 +177,6 @@
             <rect x="800" y="0" width="140" height="36" fill="#238636" stroke="#3fb950"/><text x="870" y="22">payload (0..N)</text>
             <rect x="940" y="0" width="60"  height="36" fill="#6e40c9" stroke="#a371f7"/><text x="970" y="22">CRC 2</text>
           </g>
-
-          <!-- Compact 4B header + payload + CRC (same 25px/byte scale!) -->
           <text x="0" y="108" fill="#d2a8ff" font-size="16" font-weight="700">Compact (4 B hdr + payload + 2 B CRC) &mdash; same scale</text>
           <g transform="translate(0, 118)" font-size="12" text-anchor="middle" fill="#e6edf3">
             <rect x="0"   y="0" width="38"  height="36" fill="#8957e5" stroke="#d2a8ff"/><text x="19"  y="22">A|t</text>
@@ -171,12 +189,15 @@
           </g>
         </svg>
       </div>
-      <div class="box" style="margin-top: 10px;">
+      <div class="box" style="margin-top: 8px;">
         <ul>
-          <li><strong>Fields:</strong> <code>type</code> = Request / Reply / Error / Pulse &middot; <code>svc</code> = Service (e.g. <code>1=IO</code>) &middot; <code>op</code> = Operation (e.g. <code>3=GPIO_WRITE</code>) &middot; <code>tid</code> = Transaction ID (correlates replies; widened by host from 8-bit).</li>
+          <li><strong>Fields:</strong> <code>type</code> = Request / Reply / Error / Pulse &middot; <code>svc</code> = Service (e.g. <code>1=IO</code>) &middot; <code>op</code> = Operation (e.g. <code>3=GPIO_WRITE</code>) &middot; <code>tid</code> = Transaction ID (widened by host from 8-bit).</li>
           <li><strong>Payload:</strong> opaque <code>0..N</code> bytes (AVR server-only caps at <code>16 B</code>, e.g. <code>&lt;&lt;pin, val&gt;&gt;</code>).</li>
-          <li><strong>Discrimination:</strong> byte 0 is <code>0x31</code> (full) vs <code>0xA1..0xA7</code> (compact); server replies in request's profile; <code>ERROR</code> puts its 8-bit code in a 1 B payload.</li>
+          <li><strong>Discrimination:</strong> byte 0 is <code>0x31</code> (full) vs <code>0xA1..0xA7</code> (compact); server replies in request's profile.</li>
         </ul>
+      </div>
+      <div class="reader-note">
+        <strong>Interoperable by construction:</strong> Full frames start with <code>0x31</code> (little-endian <code>"SRR1"</code>); compact frames start with <code>0xA0|type</code>. No handshake is needed &mdash; the server simply replies in whichever profile the request used.
       </div>
       <aside class="notes">
         Spec in srr/docs/SRR_WIRE_PROTOCOL.md (bc51ae5). Golden vectors in srr/tests/vectors.json.
@@ -193,6 +214,9 @@ Compact (10 B): 09a20103010d01b80400</code></pre>
           <li><strong>38 B &rarr; 10 B</strong> on the wire (<strong>3.8&times;</strong> smaller per frame)</li>
           <li>CRC work per round-trip: <strong>68 B &rarr; 12 B</strong> (<strong>5.7&times;</strong> less CPU)</li>
         </ul>
+      </div>
+      <div class="reader-note">
+        <strong>Real captured bytes:</strong> Setting one Arduino pin only needs 2 payload bytes (pin 13, value 1). With the 32-byte full header, 94% of the frame was framing; the compact profile shrinks the whole COBS packet to 10 bytes.
       </div>
       <aside class="notes">
         Captured directly from `SrrAvr.Wire.encode_frame/6` and `srr/tests/vectors.json` (bc51ae5 / e1c0fd4). See docs/measurements.md.
@@ -211,12 +235,15 @@ Compact (10 B): 09a20103010d01b80400</code></pre>
           <tr><td><strong>Server-only + compact-only</strong></td><td><strong>126 B</strong></td><td><strong>173 B</strong></td><td><strong>2886 B</strong></td></tr>
         </tbody>
       </table>
-      <p style="margin-top: 10px; font-size: 0.7em;">
+      <p style="margin-top: 8px; font-size: 0.7em;">
         Whole Arduino sketch (<code>arduino-cli compile</code>, incl. Core + <code>Serial</code>): <strong>4122 B flash (12%)</strong>, <strong>310 B globals (15%)</strong>.
       </p>
       <p class="muted">
         Bonus catch: shrinking a hidden 1 KB stack buffer in <code>srr_wire_encode_frame()</code> kept ATmega328P safe.
       </p>
+      <div class="reader-note">
+        <strong>Measured with <code>avr-gcc 7.3.0</code>:</strong> Dropping the client state machine and full-header codec leaves 1,738 B of free SRAM on an Arduino Uno and compiles the entire firmware (including Arduino Core and <code>Serial</code>) into 12% of flash.
+      </div>
       <aside class="notes">
         Measured with avr-gcc 7.3.0 -mmcu=atmega328p -Os -fstack-usage and arduino-cli 1.6.0 (bc51ae5 / e1c0fd4). See docs/measurements.md.
       </aside>
@@ -245,6 +272,9 @@ defp decode_body(&lt;&lt;0xA::4, type::4, svc::8, op::8, tid::8, rest::binary&gt
           </ul>
         </div>
       </div>
+      <div class="reader-note">
+        <strong>Zero external Hex packages:</strong> Elixir's bitstring pattern matching handles both headers directly, <code>GenServer</code> manages the 128-slot <code>tid</code> window, and <code>:gen_tcp</code> serves the live control &amp; code-inspector UI.
+      </div>
       <aside class="notes">
         Pattern match in elixir/srr_avr/lib/srr_avr/wire.ex (e1c0fd4). Live demo: `make web` -> toggle GPIO, Sine A0, Kill Client.
       </aside>
@@ -262,13 +292,16 @@ defp decode_body(&lt;&lt;0xA::4, type::4, svc::8, op::8, tid::8, rest::binary&gt
           <tr><td>Compact <code>gpio_pulse</code> (1000&times; + barrier)</td><td>&mdash;</td><td>&mdash;</td><td>158,805 ops/s</td></tr>
         </tbody>
       </table>
-      <div class="cols" style="margin-top: 10px;">
+      <div class="cols" style="margin-top: 8px;">
         <div class="box">
           <strong>Uno DTR Auto-Reset:</strong> opening <code>/dev/ttyACM0</code> resets AVR (~1.5&ndash;2 s). <code>Client</code> retries <code>PING</code> every 250 ms until <code>"PONG"</code>.
         </div>
         <div class="box">
           <strong>Pins 0 &amp; 1 Are Serial:</strong> <code>io_service.c</code> rejects D0/D1 with <code>SRR_WIRE_ERROR</code> instead of wedging UART.
         </div>
+      </div>
+      <div class="reader-note">
+        <strong>Pipe vs. UART:</strong> The table above measures the Elixir + C stack over a POSIX pipe (no physical board attached); at 115200 baud UART, shrinking 76 B round-trips to 20 B lowers the wire-time floor from 6.6 ms to 1.74 ms.
       </div>
       <aside class="notes">
         No physical board attached during benchmark; 115200 baud wire floor is 6.6 ms (full) vs 1.74 ms (compact). See docs/measurements.md (e1c0fd4 / b39bed4).
@@ -283,9 +316,12 @@ make test                  # builds avr_sim + avr_sim_compact, runs 8 ExUnit tes
 make web                   # http://localhost:4000 (Live Control + Code Tabs)
 make web-compact           # runs Web UI in 4-byte compact-header mode
 make arduino-build-compact # compiles Uno sketch (4122 B flash / 310 B RAM)</code></pre>
-      <p class="muted" style="margin-top: 14px;">
+      <p class="muted" style="margin-top: 10px;">
         MIT Licensed &middot; <code>github.com/octetta/srr</code> &middot; Questions?
       </p>
+      <div class="reader-note">
+        <strong>No hardware required:</strong> <code>make test</code> compiles both the full/dual and compact-only C simulators and verifies all 8 shared golden vectors against Elixir. <code>make web-compact</code> lets you click GPIO/PWM/ADC live in your browser.
+      </div>
       <aside class="notes">
         `make test` runs 8 ExUnit tests including 8 golden vectors from srr/tests/vectors.json (e1c0fd4).
       </aside>
@@ -296,6 +332,28 @@ make arduino-build-compact # compiles Uno sketch (4122 B flash / 310 B RAM)</cod
 <script src="vendor/reveal.js/reveal.js"></script>
 <script src="vendor/reveal.js/plugin/notes/notes.js"></script>
 <script>
+  function applySlideMode(mode) {
+    const isReader = mode === 'reader';
+    document.body.classList.toggle('reader-mode', isReader);
+    document.getElementById('mode-btn').textContent = isReader ? 'Reader Mode (R)' : 'Presenter Mode (R)';
+  }
+
+  function toggleSlideMode() {
+    const next = document.body.classList.contains('reader-mode') ? 'presenter' : 'reader';
+    localStorage.setItem('srr_slide_mode', next);
+    applySlideMode(next);
+    Reveal.layout();
+  }
+
+  const urlMode = new URLSearchParams(window.location.search).get('mode');
+  applySlideMode(urlMode || localStorage.getItem('srr_slide_mode') || 'presenter');
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      toggleSlideMode();
+    }
+  });
+
   Reveal.initialize({
     hash: true,
     slideNumber: true,
