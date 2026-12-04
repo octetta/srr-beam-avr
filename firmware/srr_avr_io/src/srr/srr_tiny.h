@@ -26,8 +26,8 @@ extern "C" {
 #ifndef SRR_TINY_MAX_PAYLOAD
 #define SRR_TINY_MAX_PAYLOAD     32
 #endif
-#define SRR_TINY_RAW_MAX         (SRR_HEADER_SIZE + SRR_TINY_MAX_PAYLOAD + SRR_CRC_SIZE) /* 66 bytes */
-#define SRR_TINY_COBS_MAX        (SRR_TINY_RAW_MAX + (SRR_TINY_RAW_MAX / 254) + 2)       /* 68 bytes */
+#define SRR_TINY_RAW_MAX         (SRR_WIRE_ACTIVE_HEADER_SIZE + SRR_TINY_MAX_PAYLOAD + SRR_CRC_SIZE)
+#define SRR_TINY_COBS_MAX        (SRR_TINY_RAW_MAX + (SRR_TINY_RAW_MAX / 254) + 2)
 #ifndef SRR_TINY_MAX_SERVICES
 #define SRR_TINY_MAX_SERVICES    4
 #endif
@@ -72,9 +72,10 @@ typedef struct {
     /* Streaming parser */
     srr_wire_parser_t parser;
 
-    /* Service table (up to 4 services) */
+    /* Service table (up to SRR_TINY_MAX_SERVICES services) */
     srr_tiny_service_t services[SRR_TINY_MAX_SERVICES];
     uint8_t service_count;
+    uint8_t tx_profile; /* srr_wire_profile_t for outbound requests/pulses */
 
 #ifndef SRR_TINY_SERVER_ONLY
     /* Single client transaction slot */
@@ -93,6 +94,9 @@ void srr_tiny_init(
     srr_tiny_tx_fn_t tx_fn,
     void *tx_user_data
 );
+
+/* Set outbound wire profile for client requests and pulses */
+void srr_tiny_set_profile(srr_tiny_endpoint_t *ep, srr_wire_profile_t profile);
 
 /* Register a service */
 int srr_tiny_register_service(

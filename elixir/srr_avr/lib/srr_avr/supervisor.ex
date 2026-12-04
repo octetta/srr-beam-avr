@@ -16,11 +16,12 @@ defmodule SrrAvr.Supervisor do
   def init(opts) do
     client_name = Keyword.get(opts, :client_name, SrrAvr.Client)
     transport = Keyword.get(opts, :transport, SrrAvr.default_transport())
+    profile = Keyword.get(opts, :profile, SrrAvr.default_profile())
     port = Keyword.get(opts, :port, 4000)
     web_name = Keyword.get(opts, :web_name, SrrAvr.Web)
 
     children = [
-      {SrrAvr.Client, name: client_name, transport: transport},
+      {SrrAvr.Client, name: client_name, transport: transport, profile: profile},
       {SrrAvr.Web, name: web_name, port: port, client: client_name}
     ]
 

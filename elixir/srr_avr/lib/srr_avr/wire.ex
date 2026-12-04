@@ -149,43 +149,109 @@ defmodule SrrAvr.Wire do
 
   def decode_udp_datagram(_), do: {:error, :bad_header}
 
-  @doc "Encodes a complete COBS-framed SRR Wire v1 packet with trailing 0x00 delimiter."
+  @doc "Encodes a complete COBS-framed SRR Wire v1 packet (`profile: :full | :compact`) with trailing 0x00 delimiter."
   @spec encode_frame(atom(), non_neg_integer(), non_neg_integer(), non_neg_integer(), binary(), keyword()) ::
           binary()
   def encode_frame(msg_type, service_id, operation_id, trans_id, payload \\ <<>>, opts \\ [])
       when is_binary(payload) do
-    body = encode_udp_datagram(msg_type, service_id, operation_id, trans_id, payload, opts)
+    body =
+      case Keyword.get(opts, :profile, :full) do
+        :full ->
+          encode_udp_datagram(msg_type, service_id, operation_id, trans_id, payload, opts)
+
+        :compact ->
+          encode_compact_body(msg_type, service_id, operation_id, trans_id, payload, opts)
+      end
+
     crc = crc16(body)
     raw = body <> <<crc::16-little>>
     cobs_encode(raw) <> <<0>>
   end
 
-  @doc "Decodes one COBS packet (without the trailing 0x00 delimiter) into a frame map."
+  defp encode_compact_body(msg_type, service_id, operation_id, trans_id, payload, opts) do
+    if service_id not in 0..255 or operation_id not in 0..255 do
+      raise ArgumentError, "compact profile requires service_id and operation_id in 0..255"
+    end
+
+    type_code = Map.fetch!(@msg_types, msg_type)
+    flags = Keyword.get(opts, :flags, 0)
+
+    compact_payload =
+      if msg_type == :error and payload == <<>> do
+        <<flags &&& 0xFF::8>>
+      else
+        payload
+      end
+
+    <<0xA::4, type_code::4, service_id::8, operation_id::8, trans_id &&& 0xFF::8,
+      compact_payload::binary>>
+  end
+
+  @doc "Decodes one COBS packet (without the trailing 0x00 delimiter), auto-detecting :full vs :compact."
   @spec decode_frame(binary()) :: {:ok, map()} | {:error, term()}
   def decode_frame(cobs_packet) when is_binary(cobs_packet) do
     with {:ok, raw} <- cobs_decode(cobs_packet),
-         true <- byte_size(raw) >= @header_size + 2 || {:error, :frame_too_short},
+         true <- byte_size(raw) >= 6 || {:error, :frame_too_short},
          body_len = byte_size(raw) - 2,
          <<body::binary-size(^body_len), expected_crc::16-little>> = raw,
-         true <- crc16(body) == expected_crc || {:error, :bad_crc},
-         <<@magic::32-little, @version::16-little, type_code::16-little, flags::16-little,
-           service_id::16-little, operation_id::16-little, _reserved::16-little,
-           session_id::32-little, trans_id::64-little, payload_len::32-little,
-           payload::binary>> <- body,
-         true <- byte_size(payload) == payload_len || {:error, :length_mismatch} do
-      {:ok,
-       %{
-         type: Map.get(@msg_names, type_code, {:unknown, type_code}),
-         flags: flags,
-         service_id: service_id,
-         operation_id: operation_id,
-         session_id: session_id,
-         trans_id: trans_id,
-         payload: payload
-       }}
+         true <- crc16(body) == expected_crc || {:error, :bad_crc} do
+      decode_body(body)
     else
       {:error, _} = err -> err
       _ -> {:error, :bad_header}
     end
   end
+
+  defp decode_body(
+         <<@magic::32-little, @version::16-little, type_code::16-little, flags::16-little,
+           service_id::16-little, operation_id::16-little, _reserved::16-little,
+           session_id::32-little, trans_id::64-little, payload_len::32-little,
+           payload::binary>>
+       )
+       when byte_size(payload) == payload_len do
+    {:ok,
+     %{
+       profile: :full,
+       type: Map.get(@msg_names, type_code, {:unknown, type_code}),
+       flags: flags,
+       service_id: service_id,
+       operation_id: operation_id,
+       session_id: session_id,
+       trans_id: trans_id,
+       payload: payload
+     }}
+  end
+
+  defp decode_body(<<0x31, _::binary>> = body) when byte_size(body) < @header_size do
+    {:error, :frame_too_short}
+  end
+
+  defp decode_body(<<0xA::4, type_code::4, service_id::8, operation_id::8, tid_lo::8, rest::binary>>)
+       when type_code in 1..7 do
+    {flags, payload} =
+      case Map.fetch!(@msg_names, type_code) do
+        :error ->
+          case rest do
+            <<err_code::8, _::binary>> -> {err_code, <<>>}
+            <<>> -> {0, <<>>}
+          end
+
+        _ ->
+          {0, rest}
+      end
+
+    {:ok,
+     %{
+       profile: :compact,
+       type: Map.fetch!(@msg_names, type_code),
+       flags: flags,
+       service_id: service_id,
+       operation_id: operation_id,
+       session_id: 0,
+       trans_id: tid_lo,
+       payload: payload
+     }}
+  end
+
+  defp decode_body(_), do: {:error, :bad_header}
 end

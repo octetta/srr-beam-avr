@@ -16,6 +16,10 @@ cp "${SRR_SRC}/include/srr/srr_wire.h" "${DEST}/srr_wire.h"
 cp "${SRR_SRC}/include/srr/srr_tiny.h" "${DEST}/srr_tiny.h"
 cp "${SRR_SRC}/src/srr_tiny.c"         "${DEST}/srr_tiny.c"
 
+if [ -f "${SRR_SRC}/tests/vectors.json" ]; then
+    cp "${SRR_SRC}/tests/vectors.json" "${ROOT_DIR}/elixir/srr_avr/test/vectors.json"
+fi
+
 # Rewrite #include "srr/srr_wire.h" -> "srr_wire.h" so Arduino IDE / arduino-cli
 # compiles src/srr/ flat with zero extra -I flags.
 sed 's|#include "srr/srr_wire.h"|#include "srr_wire.h"|' \

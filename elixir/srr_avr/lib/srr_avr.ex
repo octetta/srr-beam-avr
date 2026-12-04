@@ -28,6 +28,14 @@ defmodule SrrAvr do
     end
   end
 
+  @doc "Resolves wire profile from `SRR_PROFILE` (`compact` | `full`, default `full`)."
+  def default_profile do
+    case System.get_env("SRR_PROFILE") do
+      "compact" -> :compact
+      _ -> :full
+    end
+  end
+
   @doc """
   Starts the supervised AVR Client + Web UI (used by `make web` / `make web-serial`).
   """

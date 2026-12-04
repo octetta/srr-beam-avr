@@ -4,6 +4,8 @@ defmodule SrrAvrTest do
   alias SrrAvr.{Client, Wire}
 
   @sim_path Path.expand("../../../build/avr_sim", __DIR__)
+  @sim_compact_path Path.expand("../../../build/avr_sim_compact", __DIR__)
+  @vectors_path Path.expand("vectors.json", __DIR__)
 
   test "CRC-16-CCITT canonical test vector" do
     assert Wire.crc16("123456789") == 0x29B1
@@ -137,6 +139,63 @@ defmodule SrrAvrTest do
     assert Enum.all?(frames, &(&1.service_id == 0x0050))
     assert Enum.any?(frames, &(&1.operation_id == 0x0006))
     assert Enum.any?(frames, &(&1.operation_id == 0x0004))
+  end
+
+  test "Golden vectors from srr/tests/vectors.json match Wire.encode_frame & decode_frame" do
+    vectors = @vectors_path |> File.read!() |> JSON.decode!()
+    assert length(vectors) == 8
+
+    msg_atom = %{2 => :request, 3 => :reply, 4 => :error, 5 => :pulse}
+
+    for v <- vectors do
+      profile = String.to_existing_atom(v["profile"])
+      type = Map.fetch!(msg_atom, v["msg_type"])
+      payload = Base.decode16!(v["payload_hex"], case: :mixed)
+      expected_wire = Base.decode16!(v["wire_hex"], case: :mixed)
+
+      encoded =
+        Wire.encode_frame(type, v["service_id"], v["operation_id"], v["trans_id"], payload,
+          profile: profile,
+          flags: v["flags"],
+          session_id: v["session_id"]
+        )
+
+      assert encoded == expected_wire, "encode mismatch for #{v["name"]}"
+      assert byte_size(encoded) == v["wire_bytes"]
+
+      packet = binary_part(encoded, 0, byte_size(encoded) - 1)
+      {:ok, decoded} = Wire.decode_frame(packet)
+      assert decoded.profile == profile
+      assert decoded.type == type
+      assert decoded.service_id == v["service_id"]
+      assert decoded.operation_id == v["operation_id"]
+      assert decoded.flags == v["flags"]
+      assert decoded.payload == payload
+    end
+  end
+
+  test "Compact profile works against dual avr_sim and compact-only avr_sim_compact (with 8-bit tid wrap)" do
+    for sim_bin <- [@sim_path, @sim_compact_path] do
+      assert File.exists?(sim_bin), "#{sim_bin} missing"
+      {:ok, avr} = Client.start_link(transport: {:sim, sim_bin}, profile: :compact)
+
+      assert {:ok, "PONG"} = Client.ping(avr)
+      assert :ok = Client.pin_mode(avr, 13, :output)
+      assert :ok = Client.gpio_write(avr, 13, 1)
+      assert {:ok, 1} = Client.gpio_read(avr, 13)
+      assert :ok = Client.gpio_pulse(avr, 13, 0)
+      assert {:ok, 0} = Client.gpio_read(avr, 13)
+      assert {:ok, 512} = Client.adc_read(avr, 0)
+      assert :ok = Client.pwm_write(avr, 9, 128)
+      assert {:error, {:avr_error, 0}} = Client.request(avr, 1, 0x7F, <<>>)
+
+      # Wrap past 255 in 8-bit compact trans_id
+      for _ <- 1..260 do
+        assert {:ok, "PONG"} = Client.ping(avr)
+      end
+
+      assert :ok = Client.stop(avr)
+    end
   end
 
   defp collect_udp_frames(srv, acc) do

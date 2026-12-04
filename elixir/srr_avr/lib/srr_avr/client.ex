@@ -8,6 +8,7 @@ defmodule SrrAvr.Client do
   """
 
   use GenServer
+  import Bitwise
   require Logger
   alias SrrAvr.Wire
 
@@ -30,6 +31,7 @@ defmodule SrrAvr.Client do
     :port,
     :transport,
     :notify,
+    profile: :full,
     session_id: 1,
     next_tid: 1,
     rx_buf: <<>>,
@@ -197,12 +199,20 @@ defmodule SrrAvr.Client do
   @impl true
   def init(opts) do
     transport = Keyword.get(opts, :transport, {:sim, Path.expand("../../../build/avr_sim", __DIR__)})
+    profile = Keyword.get(opts, :profile, :full)
     session_id = Keyword.get(opts, :session_id, 1)
     notify = Keyword.get(opts, :notify)
 
     case open_port(transport) do
       {:ok, port} ->
-        {:ok, %__MODULE__{port: port, transport: transport, session_id: session_id, notify: notify}}
+        {:ok,
+         %__MODULE__{
+           port: port,
+           transport: transport,
+           profile: profile,
+           session_id: session_id,
+           notify: notify
+         }}
 
       {:error, reason} ->
         {:stop, reason}
@@ -211,23 +221,45 @@ defmodule SrrAvr.Client do
 
   @impl true
   def handle_call(:info, _from, state) do
-    {:reply, %{pid: inspect(self()), transport: inspect(state.transport), session_id: state.session_id}, state}
+    {:reply,
+     %{
+       pid: inspect(self()),
+       transport: inspect(state.transport),
+       profile: state.profile,
+       session_id: state.session_id
+     }, state}
   end
 
   @impl true
   def handle_call({:request, service_id, op_id, payload, timeout}, from, state) do
     tid = state.next_tid
-    frame = Wire.encode_frame(:request, service_id, op_id, tid, payload, session_id: state.session_id)
-    Port.command(state.port, frame)
+    key = pending_key(state.profile, tid)
 
-    timer_ref = Process.send_after(self(), {:req_timeout, tid}, timeout)
-    pending = Map.put(state.pending, tid, {from, timer_ref})
-    {:noreply, %{state | next_tid: tid + 1, pending: pending}}
+    if state.profile == :compact and (map_size(state.pending) >= 128 or Map.has_key?(state.pending, key)) do
+      {:reply, {:error, :window_full}, state}
+    else
+      frame =
+        Wire.encode_frame(:request, service_id, op_id, tid, payload,
+          profile: state.profile,
+          session_id: state.session_id
+        )
+
+      Port.command(state.port, frame)
+
+      timer_ref = Process.send_after(self(), {:req_timeout, key}, timeout)
+      pending = Map.put(state.pending, key, {from, timer_ref})
+      {:noreply, %{state | next_tid: tid + 1, pending: pending}}
+    end
   end
 
   @impl true
   def handle_cast({:pulse, service_id, op_id, payload}, state) do
-    frame = Wire.encode_frame(:pulse, service_id, op_id, 0, payload, session_id: state.session_id)
+    frame =
+      Wire.encode_frame(:pulse, service_id, op_id, 0, payload,
+        profile: state.profile,
+        session_id: state.session_id
+      )
+
     Port.command(state.port, frame)
     {:noreply, state}
   end
@@ -307,10 +339,14 @@ defmodule SrrAvr.Client do
     end
   end
 
+  defp pending_key(:compact, tid), do: tid &&& 0xFF
+  defp pending_key(:full, tid), do: tid
+
   defp dispatch_packet(packet, state) do
     case Wire.decode_frame(packet) do
       {:ok, %{type: :reply, trans_id: tid, payload: payload}} ->
-        case Map.pop(state.pending, tid) do
+        key = pending_key(state.profile, tid)
+        case Map.pop(state.pending, key) do
           {{from, timer}, pending} ->
             Process.cancel_timer(timer)
             GenServer.reply(from, {:ok, payload})
@@ -321,7 +357,8 @@ defmodule SrrAvr.Client do
         end
 
       {:ok, %{type: :error, trans_id: tid, flags: flags}} ->
-        case Map.pop(state.pending, tid) do
+        key = pending_key(state.profile, tid)
+        case Map.pop(state.pending, key) do
           {{from, timer}, pending} ->
             Process.cancel_timer(timer)
             GenServer.reply(from, {:error, {:avr_error, flags}})
