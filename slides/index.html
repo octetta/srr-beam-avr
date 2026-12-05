@@ -219,7 +219,7 @@ Compact (10 B): 09a20103010d01b80400</code></pre>
         <strong>Real captured bytes:</strong> Setting one Arduino pin only needs 2 payload bytes (pin 13, value 1). With the 32-byte full header, 94% of the frame was framing; the compact profile shrinks the whole COBS packet to 10 bytes.
       </div>
       <aside class="notes">
-        Captured directly from `SrrAvr.Wire.encode_frame/6` and `srr/tests/vectors.json` (bc51ae5 / e1c0fd4). See docs/measurements.md.
+        Captured directly from `SRR.Wire.encode_frame/6` and `srr/tests/vectors.json` (bc51ae5 / e1c0fd4). See docs/measurements.md.
       </aside>
     </section>
 
@@ -260,7 +260,7 @@ defp decode_body(&lt;&lt;0xA::4, type::4, svc::8, op::8, tid::8, rest::binary&gt
           <ul>
             <li><code>GenServer</code> correlates <code>trans_id</code> &amp; 8-bit window</li>
             <li><code>:one_for_one</code> isolates port crashes</li>
-            <li>Pure <code>:gen_tcp</code> Web UI (0 Hex deps!)</li>
+            <li>Pure <code>:gen_tcp</code> Web UI + <code>srr_wire</code></li>
           </ul>
         </div>
         <div class="box">
@@ -273,10 +273,10 @@ defp decode_body(&lt;&lt;0xA::4, type::4, svc::8, op::8, tid::8, rest::binary&gt
         </div>
       </div>
       <div class="reader-note">
-        <strong>Zero external Hex packages:</strong> Elixir's bitstring pattern matching handles both headers directly, <code>GenServer</code> manages the 128-slot <code>tid</code> window, and <code>:gen_tcp</code> serves the live control &amp; code-inspector UI.
+        <strong>Pure Elixir + OTP:</strong> <code>srr_wire</code>'s bitstring pattern matching handles both headers directly, <code>GenServer</code> manages the 128-slot <code>tid</code> window, and <code>:gen_tcp</code> serves the live control &amp; code-inspector UI.
       </div>
       <aside class="notes">
-        Pattern match in elixir/srr_avr/lib/srr_avr/wire.ex (e1c0fd4). Live demo: `make web` -> toggle GPIO, Sine A0, Kill Client.
+        Pattern match in SRR.Wire (srr_wire). Live demo: `make web` -> toggle GPIO, Sine A0, Kill Client.
       </aside>
     </section>
 
