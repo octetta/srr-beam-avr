@@ -1,7 +1,7 @@
 defmodule SrrAvr.Supervisor do
   @moduledoc """
-  OTP Supervisor pairing `SrrAvr.Client` and `SrrAvr.Web` under `:one_for_one`.
-  If the AVR client process crashes (or is killed live on stage), OTP restarts it
+  OTP Supervisor pairing `SRR.Client` and `SrrAvr.Web` under `:one_for_one`.
+  If the `SRR.Client` process crashes (or is killed live on stage), OTP restarts it
   automatically while the web UI stays up.
   """
 
@@ -21,7 +21,8 @@ defmodule SrrAvr.Supervisor do
     web_name = Keyword.get(opts, :web_name, SrrAvr.Web)
 
     children = [
-      {SrrAvr.Client, name: client_name, transport: transport, profile: profile},
+      {SRR.Client,
+       name: client_name, transport: transport, profile: profile, dtr_wait: true, wire_tap: true},
       {SrrAvr.Web, name: web_name, port: port, client: client_name}
     ]
 
