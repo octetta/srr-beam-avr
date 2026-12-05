@@ -1,7 +1,8 @@
 defmodule SrrAvrTest do
   use ExUnit.Case
 
-  alias SrrAvr.{Client, Wire}
+  alias SrrAvr.Client
+  alias SRR.Wire
 
   @sim_path Path.expand("../../../build/avr_sim", __DIR__)
   @sim_compact_path Path.expand("../../../build/avr_sim_compact", __DIR__)

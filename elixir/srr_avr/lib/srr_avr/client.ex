@@ -1,16 +1,16 @@
 defmodule SrrAvr.Client do
   @moduledoc """
-  GenServer client for the AVR Arduino SRR Tiny GPIO / ADC / PWM server.
+  AVR Arduino I/O client built on top of `SRR.Client` and `SRR.Wire` (`srr_wire`).
 
-  Speaks SRR Wire v1 (32B header + CRC-16-CCITT + COBS + 0x00) over a BEAM Port,
-  talking either to the POSIX simulator (`{:sim, path}`) or a serial device
-  (`{:serial, "/dev/ttyACM0", 115_200}` via `socat`).
+  Exposes typed helpers for the AVR `io_service` (`ping`, `pin_mode`,
+  `gpio_write`, `gpio_pulse`, `gpio_read`, `adc_read`, `pwm_write`) and host
+  simulator (`sim_stats`, `sim_pins`, `sim_adc_set`), while recording `last_wire/1`
+  TX/RX metadata for the `SrrAvr.Web` live wire inspector.
   """
 
   use GenServer
   import Bitwise
-  require Logger
-  alias SrrAvr.Wire
+  alias SRR.Wire
 
   @service_io 1
   @op_ping 0x01
@@ -28,14 +28,10 @@ defmodule SrrAvr.Client do
   @default_timeout 2_000
 
   defstruct [
-    :port,
-    :transport,
-    :notify,
+    :srr,
     profile: :full,
     session_id: 1,
     next_tid: 1,
-    rx_buf: <<>>,
-    pending: %{},
     last_tx: nil,
     last_rx: nil
   ]
@@ -173,12 +169,15 @@ defmodule SrrAvr.Client do
         pins =
           for {pin, idx} <- Enum.with_index(9..13), into: %{} do
             <<mode::8, pwm::8>> = binary_part(bin, idx * 2, 2)
-            mode_label = case mode do
-              0 -> "INPUT"
-              1 -> "OUTPUT"
-              2 -> "PULLUP"
-              _ -> "UNKNOWN"
-            end
+
+            mode_label =
+              case mode do
+                0 -> "INPUT"
+                1 -> "OUTPUT"
+                2 -> "PULLUP"
+                _ -> "UNKNOWN"
+              end
+
             {Integer.to_string(pin), %{mode: mode_label, pwm: pwm}}
           end
 
@@ -214,23 +213,15 @@ defmodule SrrAvr.Client do
     session_id = Keyword.get(opts, :session_id, 1)
     notify = Keyword.get(opts, :notify)
 
-    case open_port(transport) do
-      {:ok, port} ->
-        rx_buf =
-          case transport do
-            {:serial, _, _} -> wait_for_serial_ready(port, profile, session_id)
-            _ -> <<>>
-          end
-
-        {:ok,
-         %__MODULE__{
-           port: port,
+    case SRR.Client.start_link(
            transport: transport,
            profile: profile,
            session_id: session_id,
            notify: notify,
-           rx_buf: rx_buf
-         }}
+           dtr_wait: true
+         ) do
+      {:ok, srr} ->
+        {:ok, %__MODULE__{srr: srr, profile: profile, session_id: session_id}}
 
       {:error, reason} ->
         {:stop, reason}
@@ -239,13 +230,8 @@ defmodule SrrAvr.Client do
 
   @impl true
   def handle_call(:info, _from, state) do
-    {:reply,
-     %{
-       pid: inspect(self()),
-       transport: inspect(state.transport),
-       profile: state.profile,
-       session_id: state.session_id
-     }, state}
+    info = SRR.Client.info(state.srr)
+    {:reply, %{info | pid: inspect(self())}, state}
   end
 
   def handle_call(:last_wire, _from, state) do
@@ -253,99 +239,67 @@ defmodule SrrAvr.Client do
   end
 
   def handle_call({:set_profile, profile}, _from, state) do
+    :ok = SRR.Client.set_profile(state.srr, profile)
     {:reply, :ok, %{state | profile: profile}}
   end
 
   @impl true
-  def handle_call({:request, service_id, op_id, payload, timeout}, from, state) do
+  def handle_call({:request, service_id, op_id, payload, timeout}, _from, state) do
     tid = state.next_tid
-    key = pending_key(state.profile, tid)
+    tx_tid = if(state.profile == :compact, do: tid &&& 0xFF, else: tid)
 
-    if state.profile == :compact and (map_size(state.pending) >= 128 or Map.has_key?(state.pending, key)) do
-      {:reply, {:error, :window_full}, state}
-    else
-      frame =
-        Wire.encode_frame(:request, service_id, op_id, tid, payload,
-          profile: state.profile,
-          session_id: state.session_id
-        )
-
-      Port.command(state.port, frame)
-
-      tx_meta = %{
+    tx_frame =
+      Wire.encode_frame(:request, service_id, op_id, tid, payload,
         profile: state.profile,
-        type: :request,
-        svc: service_id,
-        op: op_id,
-        tid: if(state.profile == :compact, do: key, else: tid),
-        payload_hex: Base.encode16(payload, case: :lower),
-        bytes: byte_size(frame),
-        wire_hex: Base.encode16(frame, case: :lower)
-      }
+        session_id: state.session_id
+      )
 
-      timer_ref = Process.send_after(self(), {:req_timeout, key}, timeout)
-      pending = Map.put(state.pending, key, {from, timer_ref})
-      {:noreply, %{state | next_tid: tid + 1, pending: pending, last_tx: tx_meta, last_rx: nil}}
+    tx_meta = wire_meta(state.profile, :request, service_id, op_id, tx_tid, payload, tx_frame)
+
+    case SRR.Client.request(state.srr, service_id, op_id, payload, timeout) do
+      {:ok, reply_payload} ->
+        rx_frame =
+          Wire.encode_frame(:reply, service_id, op_id, tid, reply_payload,
+            profile: state.profile,
+            session_id: state.session_id
+          )
+
+        rx_meta = wire_meta(state.profile, :reply, service_id, op_id, tx_tid, reply_payload, rx_frame)
+        {:reply, {:ok, reply_payload}, %{state | next_tid: tid + 1, last_tx: tx_meta, last_rx: rx_meta}}
+
+      {:error, {:remote_error, flags}} ->
+        rx_frame =
+          Wire.encode_frame(:error, service_id, op_id, tid, <<>>,
+            profile: state.profile,
+            flags: flags,
+            session_id: state.session_id
+          )
+
+        rx_meta = wire_meta(state.profile, :error, service_id, op_id, tx_tid, <<flags::8>>, rx_frame)
+        {:reply, {:error, {:avr_error, flags}}, %{state | next_tid: tid + 1, last_tx: tx_meta, last_rx: rx_meta}}
+
+      {:error, _reason} = err ->
+        {:reply, err, %{state | next_tid: tid + 1, last_tx: tx_meta, last_rx: nil}}
     end
   end
 
   @impl true
   def handle_cast({:pulse, service_id, op_id, payload}, state) do
-    frame =
+    :ok = SRR.Client.pulse(state.srr, service_id, op_id, payload)
+
+    tx_frame =
       Wire.encode_frame(:pulse, service_id, op_id, 0, payload,
         profile: state.profile,
         session_id: state.session_id
       )
 
-    Port.command(state.port, frame)
-
-    tx_meta = %{
-      profile: state.profile,
-      type: :pulse,
-      svc: service_id,
-      op: op_id,
-      tid: 0,
-      payload_hex: Base.encode16(payload, case: :lower),
-      bytes: byte_size(frame),
-      wire_hex: Base.encode16(frame, case: :lower)
-    }
-
+    tx_meta = wire_meta(state.profile, :pulse, service_id, op_id, 0, payload, tx_frame)
     {:noreply, %{state | last_tx: tx_meta, last_rx: nil}}
   end
 
   @impl true
-  def handle_info({port, {:data, chunk}}, %{port: port} = state) do
-    {packets, rest} = split_cobs_packets(state.rx_buf <> chunk)
-    new_state = Enum.reduce(packets, %{state | rx_buf: rest}, &dispatch_packet/2)
-    {:noreply, new_state}
-  end
-
-  def handle_info({:req_timeout, tid}, state) do
-    case Map.pop(state.pending, tid) do
-      {{from, _timer}, pending} ->
-        GenServer.reply(from, {:error, :timeout})
-        {:noreply, %{state | pending: pending}}
-
-      {nil, _pending} ->
-        {:noreply, state}
-    end
-  end
-
-  def handle_info({port, {:exit_status, status}}, %{port: port} = state) do
-    for {_tid, {from, timer}} <- state.pending do
-      Process.cancel_timer(timer)
-      GenServer.reply(from, {:error, {:port_exited, status}})
-    end
-
-    {:stop, {:port_exited, status}, %{state | pending: %{}}}
-  end
-
-  @impl true
-  def terminate(_reason, %{port: port}) when is_port(port) do
-    if Port.info(port) != nil do
-      Port.close(port)
-    end
-
+  def terminate(_reason, %{srr: srr}) when is_pid(srr) do
+    if Process.alive?(srr), do: SRR.Client.stop(srr)
     :ok
   end
 
@@ -355,129 +309,21 @@ defmodule SrrAvr.Client do
   # Helpers
   # ---------------------------------------------------------------------------
 
-  defp open_port({:sim, path}) do
-    if File.exists?(path) do
-      port = Port.open({:spawn_executable, path}, [:binary, :exit_status, :use_stdio])
-      {:ok, port}
+  defp wire_meta(profile, type, svc, op, tid, payload, frame) do
+    meta = %{
+      profile: profile,
+      type: type,
+      svc: svc,
+      op: op,
+      tid: tid,
+      payload_hex: Base.encode16(payload, case: :lower),
+      bytes: byte_size(frame)
+    }
+
+    if type in [:request, :pulse] do
+      Map.put(meta, :wire_hex, Base.encode16(frame, case: :lower))
     else
-      {:error, {:sim_not_found, path}}
-    end
-  end
-
-  defp open_port({:serial, device, baud}) do
-    case System.find_executable("socat") do
-      nil ->
-        {:error, :socat_not_found}
-
-      socat ->
-        args = ["STDIO", "FILE:#{device},b#{baud},raw,echo=0"]
-        port = Port.open({:spawn_executable, socat}, [:binary, :exit_status, :use_stdio, args: args])
-        {:ok, port}
-    end
-  end
-
-  # Arduino Uno/Nano resets on DTR when the serial port opens (~1.5-2s bootloader).
-  # Retry PING until PONG arrives (up to ~3s) so callers don't hit an initial timeout.
-  defp wait_for_serial_ready(port, profile, session_id) do
-    do_wait_serial(port, profile, session_id, <<>>, 12)
-  end
-
-  defp do_wait_serial(_port, _profile, _session_id, _buf, 0), do: <<>>
-
-  defp do_wait_serial(port, profile, session_id, buf, attempts_left) do
-    ping = Wire.encode_frame(:request, @service_io, @op_ping, 0, <<>>, profile: profile, session_id: session_id)
-    Port.command(port, ping)
-
-    receive do
-      {^port, {:data, chunk}} ->
-        {packets, rest} = split_cobs_packets(buf <> chunk)
-
-        pong? =
-          Enum.any?(packets, fn pkt ->
-            case Wire.decode_frame(pkt) do
-              {:ok, %{type: :reply, payload: "PONG"}} -> true
-              _ -> false
-            end
-          end)
-
-        if pong?, do: rest, else: do_wait_serial(port, profile, session_id, rest, attempts_left - 1)
-    after
-      250 ->
-        do_wait_serial(port, profile, session_id, buf, attempts_left - 1)
-    end
-  end
-
-  defp split_cobs_packets(buf) do
-    case :binary.split(buf, <<0>>) do
-      [packet, rest] ->
-        {more, final_rest} = split_cobs_packets(rest)
-        packets = if packet == <<>>, do: more, else: [packet | more]
-        {packets, final_rest}
-
-      [incomplete] ->
-        {[], incomplete}
-    end
-  end
-
-  defp pending_key(:compact, tid), do: tid &&& 0xFF
-  defp pending_key(:full, tid), do: tid
-
-  defp dispatch_packet(packet, state) do
-    case Wire.decode_frame(packet) do
-      {:ok, %{type: :reply, trans_id: tid, payload: payload} = frame} ->
-        rx_meta = %{
-          profile: frame.profile,
-          type: :reply,
-          svc: frame.service_id,
-          op: frame.operation_id,
-          tid: tid,
-          payload_hex: Base.encode16(payload, case: :lower),
-          bytes: byte_size(packet) + 1
-        }
-
-        key = pending_key(frame.profile, tid)
-        case Map.pop(state.pending, key) do
-          {{from, timer}, pending} ->
-            Process.cancel_timer(timer)
-            GenServer.reply(from, {:ok, payload})
-            %{state | pending: pending, last_rx: rx_meta}
-
-          {nil, _} ->
-            %{state | last_rx: rx_meta}
-        end
-
-      {:ok, %{type: :error, trans_id: tid, flags: flags} = frame} ->
-        rx_meta = %{
-          profile: frame.profile,
-          type: :error,
-          svc: frame.service_id,
-          op: frame.operation_id,
-          tid: tid,
-          payload_hex: Base.encode16(<<flags::8>>, case: :lower),
-          bytes: byte_size(packet) + 1
-        }
-
-        key = pending_key(frame.profile, tid)
-        case Map.pop(state.pending, key) do
-          {{from, timer}, pending} ->
-            Process.cancel_timer(timer)
-            GenServer.reply(from, {:error, {:avr_error, flags}})
-            %{state | pending: pending, last_rx: rx_meta}
-
-          {nil, _} ->
-            %{state | last_rx: rx_meta}
-        end
-
-      {:ok, %{type: :pulse} = frame} ->
-        if is_pid(state.notify), do: send(state.notify, {:srr_pulse, frame})
-        state
-
-      {:ok, _other} ->
-        state
-
-      {:error, reason} ->
-        Logger.warning("SRR wire decode error: #{inspect(reason)}")
-        state
+      meta
     end
   end
 

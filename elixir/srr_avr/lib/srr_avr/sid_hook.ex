@@ -4,7 +4,7 @@ defmodule SrrAvr.SidHook do
   over SRR Wire v1 to play a C64-style SID arpeggio and chord before diving into AVR.
   """
 
-  alias SrrAvr.Wire
+  alias SRR.Wire
 
   @svc_sid 0x0050
   @op_write_reg 0x0001
