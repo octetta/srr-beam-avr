@@ -18,6 +18,15 @@ Instead of inventing an ad-hoc ASCII serial parser or shipping heavy RPC framewo
 +-----------------------------------+                                            +-----------------------------------+
 ```
 
+### Layering & Boundaries
+
+| Layer | Repo / Module | Responsibility |
+| :--- | :--- | :--- |
+| **Wire & Transport (BEAM)** | [`srr_wire`](https://github.com/octetta/srr_wire) (`SRR.Wire`, `SRR.Client`) | Framing, COBS, CRC-16-CCITT, Serial/Port/UDP transports, TIDs & DTR wait (hardware-agnostic) |
+| **Wire & Tiny RPC (C)** | [`srr`](https://github.com/octetta/srr) (`firmware/srr_avr_io/src/srr/`) | Zero-heap `srr_wire` + `srr_tiny` `svc`/`op` dispatcher |
+| **Hardware / HAL (Target)** | `firmware/srr_avr_io/` (`srr_avr_io.ino`, `io_service.c`, `hal_avr.cpp`) & `sim/avr_sim.c` | AVR `service_id = 1` GPIO/ADC/PWM handlers & pin 0/1 UART guard |
+| **Project App (Elixir)** | `elixir/srr_avr` (`SrrAvr.Client`, `SrrAvr.Supervisor`, `SrrAvr.Web`) | Typed AVR helpers, `last_wire/1` inspector, and conference Web UI |
+
 ## AVR Footprint (`ATmega328P`, `avr-gcc -Os`)
 
 | Profile | Static RAM (`ep`) | Peak Stack (`-fstack-usage`) | Flash (`srr_wire + srr_tiny`) |

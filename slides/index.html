@@ -317,7 +317,11 @@ make web                   # http://localhost:4000 (Live Control + Code Tabs)
 make web-compact           # runs Web UI in 4-byte compact-header mode
 make arduino-build-compact # compiles Uno sketch (4122 B flash / 310 B RAM)</code></pre>
       <p class="muted" style="margin-top: 10px;">
-        MIT Licensed &middot; <code>github.com/octetta/srr</code> &middot; Questions?
+        <strong>Plumbing:</strong> <code>srr</code> (C) + <code>srr_wire</code> (Elixir) &middot;
+        <strong>Your service:</strong> <code>io_service.c</code> (AVR) or <code>SIDcog</code> (<code>srr-beam-p1</code>)
+      </p>
+      <p class="muted" style="margin-top: 6px;">
+        MIT Licensed &middot; <code>github.com/octetta/{srr,srr_wire,srr-beam-avr,srr-beam-p1}</code> &middot; Questions?
       </p>
       <div class="reader-note">
         <strong>No hardware required:</strong> <code>make test</code> compiles both the full/dual and compact-only C simulators and verifies all 8 shared golden vectors against Elixir. <code>make web-compact</code> lets you click GPIO/PWM/ADC live in your browser.
