@@ -63,7 +63,12 @@ defmodule SrrAvr.Client do
     request(server, @service_io, @op_ping, <<>>, timeout)
   end
 
-  @spec pin_mode(GenServer.server(), non_neg_integer(), :input | :output | :input_pullup, timeout()) ::
+  @spec pin_mode(
+          GenServer.server(),
+          non_neg_integer(),
+          :input | :output | :input_pullup,
+          timeout()
+        ) ::
           :ok | {:error, term()}
   def pin_mode(server, pin, mode, timeout \\ @default_timeout) do
     mode_byte =
@@ -208,7 +213,9 @@ defmodule SrrAvr.Client do
 
   @impl true
   def init(opts) do
-    transport = Keyword.get(opts, :transport, {:sim, Path.expand("../../../build/avr_sim", __DIR__)})
+    transport =
+      Keyword.get(opts, :transport, {:sim, Path.expand("../../../build/avr_sim", __DIR__)})
+
     profile = Keyword.get(opts, :profile, :full)
     session_id = Keyword.get(opts, :session_id, 1)
     notify = Keyword.get(opts, :notify)
@@ -264,8 +271,11 @@ defmodule SrrAvr.Client do
             session_id: state.session_id
           )
 
-        rx_meta = wire_meta(state.profile, :reply, service_id, op_id, tx_tid, reply_payload, rx_frame)
-        {:reply, {:ok, reply_payload}, %{state | next_tid: tid + 1, last_tx: tx_meta, last_rx: rx_meta}}
+        rx_meta =
+          wire_meta(state.profile, :reply, service_id, op_id, tx_tid, reply_payload, rx_frame)
+
+        {:reply, {:ok, reply_payload},
+         %{state | next_tid: tid + 1, last_tx: tx_meta, last_rx: rx_meta}}
 
       {:error, {:remote_error, flags}} ->
         rx_frame =
@@ -275,8 +285,11 @@ defmodule SrrAvr.Client do
             session_id: state.session_id
           )
 
-        rx_meta = wire_meta(state.profile, :error, service_id, op_id, tx_tid, <<flags::8>>, rx_frame)
-        {:reply, {:error, {:avr_error, flags}}, %{state | next_tid: tid + 1, last_tx: tx_meta, last_rx: rx_meta}}
+        rx_meta =
+          wire_meta(state.profile, :error, service_id, op_id, tx_tid, <<flags::8>>, rx_frame)
+
+        {:reply, {:error, {:avr_error, flags}},
+         %{state | next_tid: tid + 1, last_tx: tx_meta, last_rx: rx_meta}}
 
       {:error, _reason} = err ->
         {:reply, err, %{state | next_tid: tid + 1, last_tx: tx_meta, last_rx: nil}}

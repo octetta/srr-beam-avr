@@ -93,7 +93,10 @@ defmodule SrrAvr.SidHook do
 
       socat ->
         args = ["STDIO", "FILE:#{device},b#{baud},raw,echo=0"]
-        port = Port.open({:spawn_executable, socat}, [:binary, :exit_status, :use_stdio, args: args])
+
+        port =
+          Port.open({:spawn_executable, socat}, [:binary, :exit_status, :use_stdio, args: args])
+
         {:ok, {:serial, port}}
     end
   end

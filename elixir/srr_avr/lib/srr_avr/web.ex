@@ -160,17 +160,21 @@ defmodule SrrAvr.Web do
 
   defp route("GET", "/api/status", _q, client) do
     info = Client.info(client)
-    pong = case Client.ping(client) do
-      {:ok, p} -> p
-      err -> inspect(err)
-    end
+
+    pong =
+      case Client.ping(client) do
+        {:ok, p} -> p
+        err -> inspect(err)
+      end
 
     pins =
       for pin <- [9, 10, 11, 12, 13], into: %{} do
-        val = case Client.gpio_read(client, pin) do
-          {:ok, v} -> v
-          _ -> 0
-        end
+        val =
+          case Client.gpio_read(client, pin) do
+            {:ok, v} -> v
+            _ -> 0
+          end
+
         {Integer.to_string(pin), val}
       end
 
@@ -213,7 +217,16 @@ defmodule SrrAvr.Web do
         abs = Path.join(root, rel_path)
         content = File.read!(abs)
         lines = length(String.split(content, "\n"))
-        %{id: id, label: label, path: rel_path, lang: lang, lines: lines, bytes: byte_size(content), code: content}
+
+        %{
+          id: id,
+          label: label,
+          path: rel_path,
+          lang: lang,
+          lines: lines,
+          bytes: byte_size(content),
+          code: content
+        }
       end
 
     json(200, %{ok: true, files: files})
