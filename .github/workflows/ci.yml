@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Build Simulators & Run ExUnit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.20.3"
+          otp-version: "28.3"
+
+      - name: Fetch & verify Elixir formatting
+        working-directory: elixir/srr_avr
+        run: |
+          mix local.hex --force
+          mix deps.get
+          mix format --check-formatted
+          mix compile --warnings-as-errors
+
+      - name: Run full & compact simulator + E2E tests
+        run: make test
