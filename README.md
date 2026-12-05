@@ -2,7 +2,7 @@
 
 **Controlling an 8-bit AVR Arduino (GPIO / ADC / PWM) from Elixir/BEAM over SRR Wire** — built for an **ElixirConf.eu** presentation.
 
-Instead of inventing an ad-hoc ASCII serial parser or shipping heavy RPC frameworks to an ATmega328P (2 KB SRAM / 32 KB Flash), the Arduino runs the zero-heap [`srr_tiny`](https://github.com/octetta/srr) server using the canonical Arduino SDK (`Arduino.h`, `Serial`, `pinMode`, `digitalWrite`, `digitalRead`, `analogRead`, `analogWrite`), and Elixir talks to it over **SRR Wire v1** (`32`-byte little-endian header + payload + `CRC-16-CCITT` + `COBS` + `0x00` delimiter) with **zero Hex dependencies**.
+Instead of inventing an ad-hoc ASCII serial parser or shipping heavy RPC frameworks to an ATmega328P (2 KB SRAM / 32 KB Flash), the Arduino runs the zero-heap [`srr_tiny`](https://github.com/octetta/srr) server using the canonical Arduino SDK (`Arduino.h`, `Serial`, `pinMode`, `digitalWrite`, `digitalRead`, `analogRead`, `analogWrite`), and Elixir talks to it via [`srr_wire`](https://github.com/octetta/srr_wire) over **SRR Wire v1** (`32`-byte full or `4`-byte compact header + payload + `CRC-16-CCITT` + `COBS` + `0x00` delimiter).
 
 ---
 
@@ -45,6 +45,28 @@ The POSIX simulator (`sim/avr_sim.c`) compiles the **exact same** `io_service.c`
 
 ```bash
 make test
+```
+
+### Try It from `iex` (`Mix.install`)
+
+If you want to experiment in `iex` with **zero hardware**, use `srr_wire`'s built-in `SRR.FakeDevice`:
+
+```elixir
+Mix.install([{:srr_wire, github: "octetta/srr_wire"}])
+
+{:ok, avr} = SRR.Client.start_link(transport: {SRR.FakeDevice, []}, profile: :compact)
+{:ok, "PONG"} = SRR.AVR.ping(avr)
+:ok = SRR.AVR.pin_mode(avr, 13, :output)
+:ok = SRR.AVR.gpio_write(avr, 13, 1)
+```
+
+Or talk to a flashed Arduino directly from any directory:
+
+```elixir
+Mix.install([{:srr_avr, github: "octetta/srr-beam-avr", subdir: "elixir/srr_avr"}])
+
+{:ok, avr} = SrrAvr.Client.start_link(transport: {:serial, "/dev/ttyACM0", 115_200}, profile: :compact)
+{:ok, "PONG"} = SrrAvr.Client.ping(avr)
 ```
 
 ### Zero-Dependency Web UI (`:gen_tcp` + OTP Supervisor)
