@@ -200,7 +200,7 @@
         <strong>Interoperable by construction:</strong> Full frames start with <code>0x31</code> (little-endian <code>"SRR1"</code>); compact frames start with <code>0xA0|type</code>. No handshake is needed &mdash; the server simply replies in whichever profile the request used.
       </div>
       <aside class="notes">
-        Spec in srr/docs/SRR_WIRE_PROTOCOL.md (bc51ae5). Golden vectors in srr/tests/vectors.json.
+        Spec in srr/docs/WIRE_PROTOCOL.md. Golden vectors in srr/tests/vectors.json.
       </aside>
     </section>
 
@@ -305,6 +305,38 @@ defp decode_body(&lt;&lt;0xA::4, type::4, svc::8, op::8, tid::8, rest::binary&gt
       </div>
       <aside class="notes">
         No physical board attached during benchmark; 115200 baud wire floor is 6.6 ms (full) vs 1.74 ms (compact). See docs/measurements.md (e1c0fd4 / b39bed4).
+      </aside>
+    </section>
+
+    <section>
+      <h2>Same <code>SRR.Client</code>, Different Silicon</h2>
+      <div class="cols">
+        <div class="box">
+          <h3>8-Bit AVR (<code>srr-beam-avr</code>)</h3>
+          <ul>
+            <li>ATmega328P (<code>2 KB</code> SRAM, <code>4 B</code> Compact)</li>
+            <li><code>srr_tiny</code> over USB Serial (<code>/dev/ttyACM0</code>)</li>
+            <li>GPIO, ADC, PWM &mdash; Web UI on <code>:4000</code></li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Propeller P1 / SID (<code>srr-beam-p1</code>)</h3>
+          <ul>
+            <li>8-Cog P8X32A / <code>sid_emu</code> (<code>32 B</code> Full)</li>
+            <li><code>SIDcog</code> 6581 synth via UART or UDP <code>:8888</code></li>
+            <li>Live keyboard &amp; filter &mdash; Web UI on <code>:4001</code></li>
+          </ul>
+        </div>
+      </div>
+      <pre style="margin-top: 10px;"><code class="language-elixir"># Try from any fresh directory in iex (no Mix project required):
+Mix.install([{:srr_wire, github: "octetta/srr_wire"}])
+{:ok, dev} = SRR.Client.start_link(transport: {SRR.FakeDevice, []}, profile: :compact)
+{:ok, "PONG"} = SRR.AVR.ping(dev)</code></pre>
+      <div class="reader-note">
+        <strong>One Elixir client, any target:</strong> Both demos supervise <code>SRR.Client</code> directly with <code>wire_tap: true</code>. Only the domain payload bytes change &mdash; GPIO pins on AVR vs. <code>$D400&ndash;$D418</code> SID registers on Propeller P1.
+      </div>
+      <aside class="notes">
+        Live contrast: switch between localhost:4000 (AVR) and localhost:4001 (P1/miniaudio SID) side by side, or run Mix.install in iex.
       </aside>
     </section>
 
