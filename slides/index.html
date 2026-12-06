@@ -131,6 +131,34 @@
     </section>
 
     <section>
+      <h2>Why Not JSON, Protobuf, or MQTT?</h2>
+      <div class="cols">
+        <div class="box">
+          <h3>What Existing Tools Assume</h3>
+          <ul>
+            <li><strong>JSON / CBOR:</strong> Still needs a tokenizer/parser and an ad-hoc RPC envelope for <code>tid</code>, errors, and pulses.</li>
+            <li><strong>Protobuf / gRPC:</strong> Codegen + HTTP/2 + heap &mdash; non-starter in <code>2 KB</code> SRAM.</li>
+            <li><strong>MQTT / Brokers:</strong> Great for fan-out, clumsy for synchronous backpressure against one MCU.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>What SRR Buys Polyglot Teams</h3>
+          <ul>
+            <li><strong>Zero codegen:</strong> one Elixir bitstring match or Python <code>struct.unpack</code>.</li>
+            <li><strong>Zero payload dogma:</strong> 2 raw pin bytes, 25 SID registers, or JSON/CBOR.</li>
+            <li><strong>Transport-honest:</strong> COBS+CRC on serial, CRC-only on UDP, raw header on OS IPC.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="reader-note">
+        <strong>Envelope without dogma:</strong> SRR standardizes correlation, errors, and framing while staying completely agnostic about your payload bytes and runtime model.
+      </div>
+      <aside class="notes">
+        Quick answer to "why not JSON or Protobuf?" before diving into the 8-bit AVR constraints.
+      </aside>
+    </section>
+
+    <section>
       <h2>The 8-Bit Constraint (ATmega328P)</h2>
       <div class="cols">
         <div class="box">
