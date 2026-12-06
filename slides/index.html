@@ -179,10 +179,11 @@
         </div>
       </div>
       <div class="reader-note">
-        <strong>Why 2 KB matters:</strong> On an ATmega328P (Arduino Uno/Nano), Arduino's <code>Serial</code> ring buffers already take ~175 B of SRAM. A single oversized stack array or <code>malloc()</code> call will silently collide with globals and crash the chip.
+        <strong>Why 2 KB matters (and why not Nerves / AtomVM here?):</strong> On an ATmega328P (Arduino Uno/Nano), Arduino's <code>Serial</code> ring buffers already take ~175 B of SRAM. Nerves targets Linux SBCs, and AtomVM targets 32-bit MCUs with <code>264&ndash;520 KB</code> SRAM (RP2040 / ESP32 &mdash; where AtomVM + SRR pair nicely!). At <code>2 KB</code> SRAM, only pure C99 fits.
       </div>
       <aside class="notes">
         ATmega328P limits verified via `arduino-cli compile --fqbn arduino:avr:uno`: 32256 B flash, 2048 B SRAM (e1c0fd4).
+        Q&A note: Nerves needs Linux; AtomVM needs ~256-512 KB (Pico/ESP32) — and pairs well with SRR there!
       </aside>
     </section>
 
